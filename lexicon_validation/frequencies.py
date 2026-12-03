@@ -15,7 +15,6 @@ from phraser import Lexicon
 
 from . import cross_boundary_lexicon as cbl
 from . import lv_locations
-from . import lv_stores
 
 
 LEXICONS = {'word': phraser.build_word_lexicon,
@@ -32,14 +31,14 @@ def build_frequencies(store=None, overwrite=False,
     workspace=lv_locations.workspace, verbose=True):
     '''Count units in the local store and save one file per unit.
 
-    store:      local Phraser store; defaults to the shared lv_stores handle
+    store:      local Phraser store; defaults to lv_locations.load_phraser_store
     overwrite:  rebuild existing files; otherwise they are kept
     workspace:  validation workspace; files go to its frequencies/ folder
     Word, syllable and phone files are count-only Phraser Lexicons with
     their eligibility reports; the sequence file is a plain dict.
     Returns the paths keyed by unit name.
     '''
-    if store is None: store = lv_stores.load_phraser_store(workspace=workspace)
+    if store is None: store = lv_locations.load_phraser_store(workspace=workspace)
     paths = {name: lv_locations.frequency_path(name, workspace)
         for name in NAMES}
     for name, build in LEXICONS.items():

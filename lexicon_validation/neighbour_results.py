@@ -16,7 +16,7 @@ from progressbar import progressbar
 from speech_vector_search.metadata import VectorMetadatas
 from speech_vector_search.search import make_vector_path
 
-from . import lv_stores
+from . import lv_locations
 from . import token_features
 from .neighbour_helper import (ARRAY_DTYPES, INVALID_INDEX, STATUSES,
     fingerprint, index_identity, load_shared_mapping,
@@ -27,11 +27,11 @@ class Result:
     '''Disk-backed query results; row i belongs to vector-index token i.
 
     index: optional existing SVS index; otherwise load only its metadata
-    store: optional caller-owned Echoframe store with local Phraser attached
-    Numeric reads need no annotation store. Metadata access uses module-owned
-    shared local stores when none was passed. Phraser items are loaded in
-    bulk from the saved selection and shared by results of one dataset. Closing this result closes only
-    its HDF5 file; call lv_stores.close_stores() when all store users are done.
+    store: optional Echoframe store with the local Phraser store registered
+    Numeric reads need no annotation store. Metadata access opens the
+    embedding store when none was passed. Phraser items are loaded in bulk
+    from the saved selection and shared by results of one dataset. Closing
+    this result closes only its HDF5 file.
     '''
 
     def __init__(self, filename, index=None, mapping_path=None, store=None):
@@ -170,14 +170,14 @@ class Result:
 
     @property
     def echoframe_store(self):
-        '''Return the shared Echoframe store, opening it lazily if needed.
+        '''Return this result's Echoframe store, opening it lazily if needed.
 
-        The store links embeddings to the attached Phraser store containing
+        The store links embeddings to the registered Phraser store containing
         speech annotations.
         '''
         self._check_open()
         if self._store is None:
-            f = lv_stores.load_echoframe_store
+            f = lv_locations.load_echoframe_store
             self._store = f(self.model, self.condition,
                 workspace=self._workspace)
         return self._store
@@ -189,8 +189,8 @@ class Result:
 
     @property
     def phraser_store(self):
-        '''Return the local speech-annotation store already attached to Echoframe.'''
-        source_id = lv_stores.CGN_SOURCE_ID
+        '''Return the local speech-annotation store registered in Echoframe.'''
+        source_id = lv_locations.CGN_SOURCE_ID
         return self.echoframe_store.load_phraser_store(source_id)
 
     def echoframe_key(self, token_index):
@@ -209,7 +209,7 @@ class Result:
     def items(self):
         '''Phraser words or markers in row order, loaded once per dataset.
 
-        Uses the Phraser store attached to a caller-owned Echoframe store,
+        Uses the Phraser store registered in a caller-owned Echoframe store,
         otherwise the shared local store; the Echoframe store stays unopened.
         '''
         self._check_open()
@@ -500,7 +500,7 @@ class Token:
 
     @property
     def echoframe_metadata(self):
-        '''Look up Echoframe metadata lazily, with Phraser attached.'''
+        '''Look up Echoframe metadata lazily, with Phraser registered.'''
         return self.result.echoframe_metadata(self.index)
 
     @property

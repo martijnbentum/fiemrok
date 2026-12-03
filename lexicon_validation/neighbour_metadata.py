@@ -115,7 +115,7 @@ def echoframe_key_to_metadata(echoframe_key, store, n_phone_context=10,
     n_word_context=3, context_cache=None):
     '''Return key, speaker, phone, and word records for one source key.
 
-    store:          Echoframe store with CGN Phraser attached; any model/layer
+    store:          Echoframe store with CGN Phraser registered; any model/layer
     context_cache:  optional shared recording/speaker annotation cache
     Context crosses phrases, stays with the speaker, and stops at recording end.
     boundary_index is the first right-word phone/word index, or None for words.

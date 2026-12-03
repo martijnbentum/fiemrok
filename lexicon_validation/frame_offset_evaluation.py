@@ -10,7 +10,7 @@ from echoframe.key_helper import unpack_echoframe_key
 import speech_vector_search as svs
 import to_vector
 
-from . import lv_locations, lv_stores
+from . import lv_locations
 import model_paths
 
 
@@ -264,7 +264,7 @@ def evaluate_selection(model, layer, pooling, condition, output_path,
         index_keys.append(unpack_echoframe_key(source)['phraser_key'])
     if not keys or index_keys != keys:
         raise ValueError('index does not match saved selection order')
-    materials = lv_stores.load_phraser_store(workspace=workspace)
+    materials = lv_locations.load_phraser_store(workspace=workspace)
     items = list(materials.load_many(keys))
     if (len(items) != len(keys) or any(item is None for item in items)
         or [item.key for item in items] != keys):

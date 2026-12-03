@@ -2,7 +2,6 @@ from echoframe import segment_features as sf
 import random
 import locations
 import model_paths
-from stores import cgn
 import stores
 from progressbar import progressbar
 import to_vector 
@@ -28,6 +27,7 @@ def compute_load_ci(phone_labels = None, model = None, model_name = None,
     if phone_labels is None: phone_labels = load_phone_labels()
     if model is None: model, model_name = load_spider_model()
     random.seed(42)
+    cgn = stores.load_phraser_cgn_store()
     ci_dict = {}
     for phone_label in progressbar(phone_labels):
         print(phone_label)

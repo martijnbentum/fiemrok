@@ -89,7 +89,7 @@ class NeighbourExportTests(unittest.TestCase):
                     self.assertFalse((workspace / 'neighbours' / other).exists())
                     self.assertTrue((path.parent.parent / 'token_mapping.npz').exists())
                     with mock.patch(
-                        'lexicon_validation.lv_stores.load_echoframe_store',
+                        'lexicon_validation.lv_locations.load_echoframe_store',
                         side_effect=AssertionError('numeric reads need no store')):
                         with neighbour_results.Result(path) as results:
                             self.assertEqual(len(results), 36)

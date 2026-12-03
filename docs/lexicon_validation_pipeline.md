@@ -41,9 +41,9 @@ Audio object's language description. An existing destination raises
 `FileExistsError`, including an empty directory. No matching recordings
 raises `ValueError` before a destination is created.
 
-All later stages default to this local store and reuse handles managed by
-`lv_stores`. They leave store cleanup to `lv_stores.close_stores()` and never
-fall back to the shared source when local materials are missing.
+All later stages default to this local store, opened with
+`lv_locations.load_phraser_store`. They never close it and never fall back
+to the shared source when local materials are missing.
 An explicit `cgn=...` supplies a caller-owned Phraser Store instead.
 
 ## Selection
@@ -147,19 +147,16 @@ manifest, summary, or additional annotation export is generated.
 
 ## Open stores interactively
 
-Use `lexicon_validation/lv_stores.py` to access this experiment's stores:
+Use `lexicon_validation/lv_locations.py` to open this experiment's stores:
 
 ```python
-from lexicon_validation import lv_stores
+from lexicon_validation import lv_locations
 
-materials = lv_stores.load_phraser_store()
-embeddings = lv_stores.load_echoframe_store('w2v', 'word',
-    materials=materials)
+materials = lv_locations.load_phraser_store()
+embeddings = lv_locations.load_echoframe_store('w2v', 'word')
 
-# Metadata resolves through the attached local materials store.
+# Metadata resolves through the registered local materials store.
 # embeddings.metadatas[0].phraser_object
-
-lv_stores.close_stores()
 ```
 
 `model` is `w2v` or `hubert`; `condition` is `word` or `cross_boundary`.
@@ -167,21 +164,12 @@ The loader finds the corresponding named Echoframe directory automatically;
 the type count stays in the directory name but is not a loading parameter.
 There is one store per model/condition, four in total. Multiple matches
 raise an error rather than choosing one arbitrarily.
-The loaders open existing stores and reuse one handle per resolved path
-within the process. Pipeline stages and results leave those handles open;
-call `lv_stores.close_stores()` after all users have finished.
-Both loaders accept `components`, `language`, and `workspace`; the Phraser
-loader also accepts an explicit `path`.
-
-When `materials` is omitted from the Echoframe loader, it loads and attaches
-the shared named local Phraser store automatically. Supplied Phraser handles
-are registered for reuse; external handles remain caller-owned. Passing a
-handle already loaded through `lv_stores` preserves module ownership.
-`close_stores()` closes module-owned Echoframe handles first, then module-owned
-Phraser handles, leaving external materials open.
-Validation attachments use `set_back_reference=False`: Echoframe can resolve
-Phraser annotations without assigning a reverse `phraser_store.echoframe_store`
-link. Pass an explicit Echoframe store to Phraser embedding lookups.
+Both loaders open existing stores only. `load_phraser_store` accepts
+`components`, `language` and `workspace`; `load_echoframe_store` accepts
+`materials_path` (default: the named local store) and `workspace`, and
+registers the materials under source ID `cgn`. Registering a different path
+for `cgn` raises `ValueError`. phraser keeps one open Store per path, so
+every caller gets the same materials instance; library code never closes it.
 
 ## Embeddings and indexes
 

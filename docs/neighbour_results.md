@@ -10,7 +10,6 @@ Export one dataset/model/layer/pooling condition after building its vector
 index with the validation pipeline:
 
 ```python
-from lexicon_validation import lv_stores
 from lexicon_validation.retrieval_evaluation import export_neighbours
 from lexicon_validation.neighbour_results import Result
 
@@ -34,7 +33,7 @@ with Result(paths['word']) as results:
     query.precision(10)
 
     # Annotation stores open only when annotations are requested.
-    results.phraser_store  # same local store attached to Echoframe
+    results.phraser_store  # local store registered in Echoframe
     results.items  # all Phraser words or markers in row order
     results.features['duration_ms']  # per-token arrays, row i = token i
     results.vectors[[3, 42]]  # pooled, L2-normalized SVS vectors
@@ -44,9 +43,6 @@ with Result(paths['word']) as results:
     query.token.context(n_phone_context=10, n_word_context=3)
 
     batch = results.read(0, 64)  # Four numeric arrays, no annotation lookups.
-
-# After all results and other users have finished accessing shared stores:
-lv_stores.close_stores()
 ```
 
 The interaction API uses five ordinary classes, without dataclasses:
@@ -167,7 +163,7 @@ file; no separate manifests or annotation exports are created.
 `load_many` call on the saved selection PKL, checked against the result's
 selection fingerprint. `token_features.load_selected_items` caches the
 items per selection file, so all 16 results of a dataset share them;
-`lv_stores.close_stores()` clears that cache. `phraser_metadata` reads from
+`token_features.clear_cache()` clears that cache. `phraser_metadata` reads from
 these items; `echoframe_metadata` still loads per token.
 
 `results.features` returns the per-token feature table from
@@ -204,12 +200,13 @@ supplied `index=`, the file is memory-mapped and no FAISS index is built.
 
 Reading numeric results loads SVS metadata JSON and the shared mapping,
 but does not load vector arrays or open annotation stores. When metadata is
-requested, the reader opens the existing local Echoframe/Phraser stores via
-`lv_stores`. Alternatively pass `store=...` to use a caller-owned Echoframe
-handle with Phraser attached, and `index=...` to reuse an already-open SVS
-index. Closing a result closes only its HDF5 file. Module-owned stores are shared
-across results and remain open until `lv_stores.close_stores()` is called.
-Caller-owned stores remain the caller’s responsibility. Keep query views inside the results object's context manager.
+requested, the reader opens the existing Echoframe store via
+`lv_locations.load_echoframe_store`, which registers the local Phraser store.
+Alternatively pass `store=...` to use a caller-owned Echoframe handle with
+Phraser registered, and `index=...` to reuse an already-open SVS index.
+Closing a result closes only its HDF5 file. phraser keeps one open Store per
+path, so all results share the local Phraser store; the top-level script
+closes it when needed. Keep query views inside the results object's context manager.
 
 ## Rank and similarity conventions
 

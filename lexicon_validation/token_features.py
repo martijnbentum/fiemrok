@@ -11,7 +11,6 @@ import numpy as np
 from progressbar import progressbar
 
 from . import lv_locations
-from . import lv_stores
 from .neighbour_helper import fingerprint
 from .neighbour_metadata import context_labels
 
@@ -31,15 +30,15 @@ def load_selected_items(condition, store=None,
     '''Return saved Phraser keys and items in vector-index order.
 
     condition:  word or cross_boundary
-    store:      local Phraser store; defaults to the shared lv_stores handle
+    store:      local Phraser store; defaults to lv_locations.load_phraser_store
     workspace:  validation workspace containing the selection PKLs
     Items are cached per selection file and reused while the same open store
-    and saved keys apply. lv_stores.close_stores() clears the cache.
+    and saved keys apply. clear_cache() forgets them.
     '''
     path = lv_locations.selection_path(condition, workspace).resolve()
     with path.open('rb') as handle: keys = tuple(pickle.load(handle))
     if not keys: raise ValueError(f'empty {condition} selection')
-    if store is None: store = lv_stores.load_phraser_store(workspace=workspace)
+    if store is None: store = lv_locations.load_phraser_store(workspace=workspace)
     entry = _items.get(path)
     if entry is None or not _entry_matches(entry, store, keys):
         items = tuple(store.load_many(list(keys)))
@@ -66,7 +65,7 @@ def load_token_features(condition, store=None, overwrite=False,
     '''Load the saved feature table, building and saving it when missing.
 
     condition:              word or cross_boundary
-    store:                  local Phraser store; defaults to lv_stores
+    store:                  local Phraser store; defaults to lv_locations
     overwrite:              rebuild and replace an existing table
     workspace:              validation workspace with selections and tables
     selection_fingerprint:  optional expected fingerprint, e.g. from results

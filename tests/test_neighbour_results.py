@@ -6,9 +6,11 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
+import echoframe
 from echoframe import key_helper
 import h5py
 import numpy as np
+import phraser
 import speech_vector_search as svs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -135,7 +137,6 @@ class ResultTests(unittest.TestCase):
                     nr.Result(self.filename, index=self.index, store=store)
                 self.assertFalse(handle.id.valid)
                 store.close.assert_not_called()
-                store.close_phraser_stores.assert_not_called()
 
     def test_round_trip_matches_exhaustive_ranking_including_ties_and_self(self):
         self.assertEqual(self.write(), self.filename)
@@ -550,7 +551,6 @@ class ResultTests(unittest.TestCase):
             store.load_metadata.assert_called_once_with(
                 self.index.metadatas[4].source_echoframe_keys[0])
         store.close.assert_not_called()
-        store.close_phraser_stores.assert_not_called()
 
     def write_selection(self, keys=None):
         if keys is None: keys = self.selected
@@ -565,7 +565,7 @@ class ResultTests(unittest.TestCase):
         materials = store.load_phraser_store.return_value
         annotations = [object() for _ in self.selected]
         materials.load_many.return_value = annotations
-        with (mock.patch.object(nr.lv_stores, 'load_phraser_store') as loader,
+        with (mock.patch.object(nr.lv_locations, 'load_phraser_store') as loader,
             nr.Result(self.filename, index=self.index, store=store) as results,
             nr.Result(self.filename, index=self.index, store=store) as other):
             self.assertIs(results.phraser_store, materials)
@@ -577,7 +577,6 @@ class ResultTests(unittest.TestCase):
             store.load_metadata.assert_not_called()
             loader.assert_not_called()
         store.close.assert_not_called()
-        store.close_phraser_stores.assert_not_called()
         for accessor in (lambda: results.phraser_store,
             lambda: results.phraser_metadata(0), lambda: results.items):
             with self.assertRaisesRegex(ValueError, 'closed'):
@@ -612,32 +611,32 @@ class ResultTests(unittest.TestCase):
         with nr.Result(self.filename, index=self.index) as results:
             self.assertIs(results.vectors, self.index.vectors)
 
-    def test_two_results_share_stores_and_closing_one_keeps_the_other_usable(self):
+    def test_two_results_share_phraser_store_and_closing_one_keeps_other(
+        self):
         self.write()
-        stores = nr.lv_stores
-        locations = stores.lv_locations
+        locations = nr.lv_locations
         materials_path = locations.phraser_store_path(workspace=self.workspace)
-        stores.PhraserStore(path=materials_path).close()
-        embedding_path = locations.store_path('hubert', 'word', 2, self.workspace)
-        stores.EchoframeStore(embedding_path).close()
-        self.addCleanup(stores.close_stores)
+        phraser.Store(materials_path).close()
+        embedding_path = locations.store_path('hubert', 'word', 2,
+            self.workspace)
+        echoframe.Store(embedding_path).close()
+        self.addCleanup(phraser.close_stores)
         with (nr.Result(self.filename, index=self.index) as first,
             nr.Result(self.filename, index=self.index) as second):
-            self.assertIs(first.echoframe_store, second.echoframe_store)
+            for result in (first, second):
+                self.addCleanup(result.echoframe_store.close)
             materials = first.phraser_store
             self.assertIs(materials, second.phraser_store)
             first.close()
             self.assertTrue(second.phraser_store.is_open())
             self.assertEqual(len(second[0].neighbours), 3)
         self.assertTrue(materials.is_open())
-        stores.close_stores()
-        self.assertFalse(materials.is_open())
 
     def test_shared_store_opens_lazily_and_stays_open_after_result_closes(self):
         self.write()
         store = mock.Mock()
         store.load_metadata.return_value = SimpleNamespace(phraser_object=None)
-        with mock.patch('lexicon_validation.lv_stores.load_echoframe_store',
+        with mock.patch('lexicon_validation.lv_locations.load_echoframe_store',
             return_value=store) as loader:
             with nr.Result(self.filename, index=self.index) as results:
                 loader.assert_not_called()
@@ -646,7 +645,6 @@ class ResultTests(unittest.TestCase):
                 results.echoframe_metadata(1)
                 loader.assert_called_once()
             store.close.assert_not_called()
-            store.close_phraser_stores.assert_not_called()
 
     def test_missing_metadata_raises_and_context_reuses_existing_helper(self):
         self.write()

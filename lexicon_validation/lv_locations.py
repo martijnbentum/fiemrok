@@ -3,6 +3,9 @@
 from numbers import Integral
 from pathlib import Path
 
+import echoframe
+import phraser
+
 
 workspace = Path(__file__).resolve().parents[2] / 'lexicon_validation'
 word_keys = workspace / 'word_keys.pkl'
@@ -11,6 +14,7 @@ echoframe_stores = workspace / 'echoframe_stores'
 svs_data = workspace / 'svs_data'
 default_components = 'abefghijklno'
 default_language = 'nl'
+CGN_SOURCE_ID = 'cgn'
 
 
 def phraser_store_path(components=default_components,
@@ -22,6 +26,27 @@ def phraser_store_path(components=default_components,
     if language not in ('nl', 'vl'):
         raise ValueError('language must be nl or vl')
     return Path(workspace) / f'cgn_{components}_{language}'
+
+
+def load_phraser_store(components=default_components,
+    language=default_language, workspace=workspace):
+    '''Return the shared local Phraser material store; it must exist.'''
+    path = phraser_store_path(components, language, workspace)
+    if not path.is_dir():
+        raise FileNotFoundError(f'build the local Phraser store first: {path}')
+    return phraser.Store(path)
+
+
+def load_echoframe_store(model, condition, materials_path=None,
+    workspace=workspace):
+    '''Open an existing embedding store with its material store registered.
+    materials_path: local Phraser store; defaults to phraser_store_path()
+    '''
+    if materials_path is None:
+        materials_path = phraser_store_path(workspace=workspace)
+    store = echoframe.Store(find_store_path(model, condition, workspace))
+    store.register_phraser_store(CGN_SOURCE_ID, materials_path)
+    return store
 
 
 def selection_path(condition, workspace=workspace):

@@ -1,6 +1,5 @@
 '''Select validation datasets, extract embeddings, and build vector indexes.'''
 
-from contextlib import contextmanager
 from pathlib import Path
 from time import monotonic
 
@@ -9,7 +8,6 @@ import stores
 from . import cross_boundary_lexicon as cbl
 from . import cross_boundary_sampling as sampling
 from . import lv_locations
-from . import lv_stores
 from . import token_features
 from . import word_lexicon
 
@@ -47,16 +45,6 @@ def build_local_phraser_store(components=lv_locations.default_components,
     return copy_audio_materials(sorted(audio_keys), root, source_store)
 
 
-@contextmanager
-def _local_phraser_store(cgn, workspace, components, language):
-    '''Use caller-owned materials or borrow the shared local material store.'''
-    if cgn is not None:
-        yield cgn
-        return
-    local_store = lv_stores.load_phraser_store(components, language, workspace)
-    yield local_store
-
-
 def cross_boundary_type_bounds(n_word_types, min_types=None):
     '''Require cross-boundary types within 90-100% of the word-type count.'''
     sampling.validate_integer(n_word_types, 'n_word_types', minimum=1)
@@ -84,53 +72,54 @@ def prepare_samples(n_tokens=31, min_types=None, random_seed=0,
     word_inventory: saved Word Lexicon path; None builds an inventory
     '''
     started = monotonic()
-    with _local_phraser_store(cgn, workspace, components, language) as cgn:
-        words = _load_word_inventory(cgn, n_tokens, word_inventory)
-        words = words.sample(n_tokens=n_tokens, random_seed=random_seed)
-        if not words:
-            raise ValueError('no word types have enough eligible tokens')
-        print(words.sampling_report, flush=True)
-        word_keys = words.token_keys
-        selected_words = words.load_tokens(cgn)
-        print('Inspecting sampled word pronunciations...', flush=True)
-        targets, _ = cbl.inspect_lexicon_phonemes(selected_words)
-        n_word_types = len(words)
-        lower, upper = cross_boundary_type_bounds(n_word_types, min_types)
-        print(f'Cross-boundary goal: {n_word_types:,} types; '
-            f'allowed {lower:,}-{upper:,}; reduce only when necessary.',
-            flush=True)
-        print('Loading phrase objects from local materials...', flush=True)
-        loading_started = monotonic()
-        phrases = list(cgn.phrases.all() if phrases is None else phrases)
-        print(f'Loaded {len(phrases):,} phrases in '
-            f'{monotonic() - loading_started:.1f}s', flush=True)
-        n_phrases = len(phrases)
-        phrases = cbl.filter_phrases_for_cross_boundary_lexicon(phrases)
-        print(f'At least 2 words: phrases {n_phrases:,} -> {len(phrases):,} '
-            f'(lost {n_phrases - len(phrases):,})', flush=True)
-        phrases = sorted(phrases, key=lambda phrase: phrase.key)
-        lexicon = cbl.CrossBoundaryLexicon(phrases)
-        plan = cbl.plan_sampling(lexicon, targets, n_tokens=n_tokens,
-            tolerance=tolerance)
-        lexicon.sample_lexicon(plan, random_seed=random_seed,
-            tries_per_round=tries_per_round, max_attempts=max_attempts,
-            min_types=lower)
-        n_cross_types = sum(lexicon.sampling_result.actual_counts.values())
-        if not lower <= n_cross_types <= upper:
-            raise ValueError('cross-boundary type count outside allowed range')
-        print(f'Selected {n_cross_types:,} cross-boundary types versus '
-            f'{n_word_types:,} word types; '
-            f'change {(n_cross_types / n_word_types - 1):+.1%}', flush=True)
-        print('Saving selected cross-boundary markers and key files...',
-            flush=True)
-        marker_path = lv_locations.selection_path('cross_boundary', workspace)
-        markers = lexicon.make_markers(cgn, save=True, keys_path=marker_path)
-        word_lexicon.save_selected_word_keys(word_keys,
-            lv_locations.selection_path('word', workspace))
-        print(f'Saved {len(word_keys)} word tokens and {len(markers)} markers')
-        print(f'Sampling finished in {monotonic() - started:.1f}s', flush=True)
-        return {'word': word_keys,
-            'cross_boundary': [marker.key for marker in markers]}
+    if cgn is None:
+        cgn = lv_locations.load_phraser_store(components, language, workspace)
+    words = _load_word_inventory(cgn, n_tokens, word_inventory)
+    words = words.sample(n_tokens=n_tokens, random_seed=random_seed)
+    if not words:
+        raise ValueError('no word types have enough eligible tokens')
+    print(words.sampling_report, flush=True)
+    word_keys = words.token_keys
+    selected_words = words.load_tokens(cgn)
+    print('Inspecting sampled word pronunciations...', flush=True)
+    targets, _ = cbl.inspect_lexicon_phonemes(selected_words)
+    n_word_types = len(words)
+    lower, upper = cross_boundary_type_bounds(n_word_types, min_types)
+    print(f'Cross-boundary goal: {n_word_types:,} types; '
+        f'allowed {lower:,}-{upper:,}; reduce only when necessary.',
+        flush=True)
+    print('Loading phrase objects from local materials...', flush=True)
+    loading_started = monotonic()
+    phrases = list(cgn.phrases.all() if phrases is None else phrases)
+    print(f'Loaded {len(phrases):,} phrases in '
+        f'{monotonic() - loading_started:.1f}s', flush=True)
+    n_phrases = len(phrases)
+    phrases = cbl.filter_phrases_for_cross_boundary_lexicon(phrases)
+    print(f'At least 2 words: phrases {n_phrases:,} -> {len(phrases):,} '
+        f'(lost {n_phrases - len(phrases):,})', flush=True)
+    phrases = sorted(phrases, key=lambda phrase: phrase.key)
+    lexicon = cbl.CrossBoundaryLexicon(phrases)
+    plan = cbl.plan_sampling(lexicon, targets, n_tokens=n_tokens,
+        tolerance=tolerance)
+    lexicon.sample_lexicon(plan, random_seed=random_seed,
+        tries_per_round=tries_per_round, max_attempts=max_attempts,
+        min_types=lower)
+    n_cross_types = sum(lexicon.sampling_result.actual_counts.values())
+    if not lower <= n_cross_types <= upper:
+        raise ValueError('cross-boundary type count outside allowed range')
+    print(f'Selected {n_cross_types:,} cross-boundary types versus '
+        f'{n_word_types:,} word types; '
+        f'change {(n_cross_types / n_word_types - 1):+.1%}', flush=True)
+    print('Saving selected cross-boundary markers and key files...',
+        flush=True)
+    marker_path = lv_locations.selection_path('cross_boundary', workspace)
+    markers = lexicon.make_markers(cgn, save=True, keys_path=marker_path)
+    word_lexicon.save_selected_word_keys(word_keys,
+        lv_locations.selection_path('word', workspace))
+    print(f'Saved {len(word_keys)} word tokens and {len(markers)} markers')
+    print(f'Sampling finished in {monotonic() - started:.1f}s', flush=True)
+    return {'word': word_keys,
+        'cross_boundary': [marker.key for marker in markers]}
 
 
 def _load_word_inventory(store, n_tokens, path):
@@ -164,38 +153,39 @@ def build_embeddings(layers=LAYERS, collar=2000, gpu=False, batch_size=32,
         raise ValueError('condition must be word or cross_boundary')
     models = tuple(MODELS) if model is None else (model,)
     conditions = CONDITIONS if condition is None else (condition,)
-    with _local_phraser_store(cgn, workspace, components, language) as cgn:
-        layers = tuple(layers)
-        paths = {}
-        for condition in conditions:
-            _, items = token_features.load_selected_items(condition, cgn,
-                workspace)
-            n_types = len({item.label for item in items})
-            for model in models:
-                model_name = MODELS[model]
-                path = lv_locations.store_path(model, condition, n_types,
-                    workspace=workspace)
-                try:
-                    existing = lv_locations.find_store_path(model, condition,
-                        workspace)
-                except FileNotFoundError:
-                    existing = None
-                if existing is None:
-                    architecture = 'wav2vec2' if model == 'w2v' else 'hubert'
-                    created = embeddings.create_store(path,
-                        model_name, architecture, cgn=cgn)
-                    created.close()
-                else:
-                    if existing != path:
-                        raise ValueError(f'existing store {existing} does not '
-                            f'match saved selection: expected {path}')
-                embedding_store = lv_stores.load_echoframe_store(model,
-                    condition, materials=cgn, workspace=workspace)
-                embeddings.compute_embeddings(embedding_store, items,
-                    condition=condition, layers=layers, collar=collar,
-                    gpu=gpu, batch_size=batch_size, verbose=verbose)
-                paths[model, condition] = path
-        return paths
+    if cgn is None:
+        cgn = lv_locations.load_phraser_store(components, language, workspace)
+    layers = tuple(layers)
+    paths = {}
+    for condition in conditions:
+        _, items = token_features.load_selected_items(condition, cgn,
+            workspace)
+        n_types = len({item.label for item in items})
+        for model in models:
+            model_name = MODELS[model]
+            path = lv_locations.store_path(model, condition, n_types,
+                workspace=workspace)
+            try:
+                existing = lv_locations.find_store_path(model, condition,
+                    workspace)
+            except FileNotFoundError:
+                existing = None
+            if existing is None:
+                architecture = 'wav2vec2' if model == 'w2v' else 'hubert'
+                created = embeddings.create_store(path,
+                    model_name, architecture, cgn=cgn)
+                created.close()
+            else:
+                if existing != path:
+                    raise ValueError(f'existing store {existing} does not '
+                        f'match saved selection: expected {path}')
+            embedding_store = lv_locations.load_echoframe_store(model,
+                condition, materials_path=cgn.path, workspace=workspace)
+            embeddings.compute_embeddings(embedding_store, items,
+                condition=condition, layers=layers, collar=collar,
+                gpu=gpu, batch_size=batch_size, verbose=verbose)
+            paths[model, condition] = path
+    return paths
 
 
 def build_hubert_word_embeddings(**kwargs):
@@ -243,32 +233,33 @@ def build_indexes(layers=LAYERS, collar=2000, overwrite=False, cgn=None,
     conditions = CONDITIONS if condition is None else (condition,)
     poolings = ('center', 'mean') if pooling is None else (pooling,)
     build_index = builder.make_vector_search_index_for_layer
-    with _local_phraser_store(cgn, workspace, components, language) as cgn:
-        if directory is None: directory = Path(workspace) / 'svs_data'
-        directory = Path(directory)
-        directory.mkdir(parents=True, exist_ok=True)
-        layers = tuple(layers)
-        paths = {}
-        for condition in conditions:
-            keys, items = token_features.load_selected_items(condition,
-                cgn, workspace)
-            n_types = len({item.label for item in items})
-            unit_type = 'word' if condition == 'word' else 'marker'
-            for model in models:
-                model_name = MODELS[model]
-                prefix = f'{model}_{condition}_{n_types}'
-                embedding_store = lv_stores.load_echoframe_store(model,
-                    condition, materials=cgn, workspace=workspace)
-                for layer in layers:
-                    for pooling in poolings:
-                        name = f'{prefix}_{layer}_{pooling}'
-                        index, _ = build_index(embedding_store, layer,
-                            name, selected_keys=keys,
-                            model_name=model_name, directory=directory,
-                            pooling=pooling, unit_type=unit_type,
-                            collar=collar,
-                            overwrite=overwrite)
-                        paths[model, condition, layer, pooling] = (
-                            directory / f'{name}.npy')
-                        del index
-        return paths
+    if cgn is None:
+        cgn = lv_locations.load_phraser_store(components, language, workspace)
+    if directory is None: directory = Path(workspace) / 'svs_data'
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    layers = tuple(layers)
+    paths = {}
+    for condition in conditions:
+        keys, items = token_features.load_selected_items(condition,
+            cgn, workspace)
+        n_types = len({item.label for item in items})
+        unit_type = 'word' if condition == 'word' else 'marker'
+        for model in models:
+            model_name = MODELS[model]
+            prefix = f'{model}_{condition}_{n_types}'
+            embedding_store = lv_locations.load_echoframe_store(model,
+                condition, materials_path=cgn.path, workspace=workspace)
+            for layer in layers:
+                for pooling in poolings:
+                    name = f'{prefix}_{layer}_{pooling}'
+                    index, _ = build_index(embedding_store, layer,
+                        name, selected_keys=keys,
+                        model_name=model_name, directory=directory,
+                        pooling=pooling, unit_type=unit_type,
+                        collar=collar,
+                        overwrite=overwrite)
+                    paths[model, condition, layer, pooling] = (
+                        directory / f'{name}.npy')
+                    del index
+    return paths

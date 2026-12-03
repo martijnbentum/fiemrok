@@ -4,7 +4,7 @@ import random
 import echoframe
 import frame
 import numpy
-from stores import cgn, CGN_SOURCE_ID
+from stores import CGN_SOURCE_ID
 import stores
 from progressbar import progressbar
 import to_vector
@@ -15,7 +15,7 @@ import model_paths
 
 def load_store():
     store = echoframe.Store(locations.phone_embedding_store_path)
-    stores.attach_cgn(store)
+    store.register_phraser_store(CGN_SOURCE_ID, locations.cgn_lmdb)
     return store
 
 def load_models_final_checkpoint():
@@ -74,6 +74,7 @@ def handle_phraser_token(phraser_token, model, store, layers = [6],
     
 
 def load_phraser_tokens(token_label, token_type):
+    cgn = stores.load_phraser_cgn_store()
     return cgn.label_to_instances(token_label, token_type)
 
 def load_audio(phraser_token, collar = 500, enforce_collar = True):

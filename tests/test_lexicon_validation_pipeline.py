@@ -16,7 +16,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lexicon_validation import pipeline
 from lexicon_validation import lv_locations
-from lexicon_validation import lv_stores
 from lexicon_validation import embeddings
 from lexicon_validation import neighbour_results
 from lexicon_validation import retrieval_evaluation
@@ -26,7 +25,8 @@ class PipelineTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.addCleanup(lv_stores.close_stores)
+        self.addCleanup(phraser.close_stores)
+        self.addCleanup(pipeline.token_features.clear_cache)
         self.root = Path(directory.name)
         self.workspace = self.root / 'validation'
         self.cgn = phraser.Store(path=self.root / 'cgn')
@@ -90,7 +90,7 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(path.parent, self.workspace)
             with path.open('rb') as handle:
                 self.assertEqual(pickle.load(handle), selected[condition])
-        local = lv_stores.load_phraser_store(workspace=self.workspace)
+        local = lv_locations.load_phraser_store(workspace=self.workspace)
         markers = local.load_many(selected['cross_boundary'])
         self.assertEqual({marker.label for marker in markers}, {'a n', 'b m'})
         self.assertEqual(list(self.cgn.DB.audio_id_to_child_keys(
@@ -215,7 +215,7 @@ class PipelineTests(unittest.TestCase):
             with (self.subTest(selectors=selectors),
                 mock.patch.object(pipeline.token_features, 'load_selected_items',
                     wraps=pipeline.token_features.load_selected_items) as load,
-                mock.patch.object(lv_stores, 'load_echoframe_store') as store,
+                mock.patch.object(lv_locations, 'load_echoframe_store') as store,
                 mock.patch.object(vector_indices,
                     'make_vector_search_index_for_layer',
                     return_value=(object(), [])) as build):
@@ -235,7 +235,7 @@ class PipelineTests(unittest.TestCase):
         for selectors in ({'model': 'wav2vec2'}, {'condition': 'words'},
             {'pooling': 'median'}):
             with (self.subTest(selectors=selectors),
-                mock.patch.object(lv_stores, 'load_phraser_store') as load):
+                mock.patch.object(lv_locations, 'load_phraser_store') as load):
                 with self.assertRaises(ValueError):
                     pipeline.build_indexes(workspace=self.root / 'invalid',
                         **selectors)
@@ -255,7 +255,7 @@ class PipelineTests(unittest.TestCase):
                 mock.patch.object(pipeline.token_features, 'load_selected_items',
                     wraps=pipeline.token_features.load_selected_items) as load,
                 mock.patch.object(embeddings, 'create_store') as create,
-                mock.patch.object(lv_stores, 'load_echoframe_store') as store,
+                mock.patch.object(lv_locations, 'load_echoframe_store') as store,
                 mock.patch.object(embeddings, 'compute_embeddings')
                     as compute):
                 paths = pipeline.build_embeddings(workspace=self.workspace,
@@ -272,7 +272,7 @@ class PipelineTests(unittest.TestCase):
         self.prepare()
         lv_locations.selection_path('cross_boundary', self.workspace).unlink()
         with (mock.patch.object(embeddings, 'create_store'),
-            mock.patch.object(lv_stores, 'load_echoframe_store'),
+            mock.patch.object(lv_locations, 'load_echoframe_store'),
             mock.patch.object(embeddings, 'compute_embeddings')):
             paths = pipeline.build_embeddings(model='hubert', condition='word',
                 workspace=self.workspace)
@@ -281,7 +281,7 @@ class PipelineTests(unittest.TestCase):
     def test_embedding_selectors_reject_invalid_values_before_loading(self):
         for selectors in ({'model': 'wav2vec2'}, {'condition': 'words'}):
             with (self.subTest(selectors=selectors),
-                mock.patch.object(lv_stores, 'load_phraser_store') as load):
+                mock.patch.object(lv_locations, 'load_phraser_store') as load):
                 with self.assertRaises(ValueError):
                     pipeline.build_embeddings(**selectors)
                 load.assert_not_called()
@@ -396,33 +396,38 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'min_types=2000'):
             pipeline.cross_boundary_type_bounds(1655, 2000)
 
-    def test_store_loaders_attach_local_materials_without_opening_source(self):
+    def test_store_loaders_register_local_materials_without_opening_source(
+        self):
         path = lv_locations.store_path('w2v', 'word', 2, self.workspace)
-        created = echoframe.Store(path)
-        created.close()
+        echoframe.Store(path).close()
         with mock.patch.object(pipeline.stores, 'load_phraser_cgn_store',
             side_effect=AssertionError('must not open shared source')):
-            materials = lv_stores.load_phraser_store(workspace=self.workspace)
-            embeddings = lv_stores.load_echoframe_store('w2v', 'word',
-                materials=materials, workspace=self.workspace)
-            attached = embeddings.load_phraser_store(lv_stores.CGN_SOURCE_ID)
-            self.assertIs(attached, materials)
-            key = self.phrase.words[0].key
-            self.assertEqual(attached.load(key).label, 'left')
-            automatic = lv_stores.load_echoframe_store('w2v', 'word',
+            materials = lv_locations.load_phraser_store(
                 workspace=self.workspace)
-            self.assertIs(automatic, embeddings)
-            self.assertIs(lv_stores.load_phraser_store(workspace=self.workspace),
-                materials)
-            lv_stores.close_stores()
-            self.assertFalse(materials.is_open())
+            embeddings = lv_locations.load_echoframe_store('w2v', 'word',
+                workspace=self.workspace)
+            self.addCleanup(embeddings.close)
+            registered = embeddings.load_phraser_store(
+                lv_locations.CGN_SOURCE_ID)
+            self.assertIs(registered, materials)
+            key = self.phrase.words[0].key
+            self.assertEqual(registered.load(key).label, 'left')
+
+    def test_echoframe_store_rejects_other_materials(self):
+        path = lv_locations.store_path('w2v', 'word', 2, self.workspace)
+        echoframe.Store(path).close()
+        lv_locations.load_echoframe_store('w2v', 'word',
+            workspace=self.workspace).close()
+        with self.assertRaisesRegex(ValueError, 'different path'):
+            lv_locations.load_echoframe_store('w2v', 'word',
+                materials_path=self.root / 'cgn', workspace=self.workspace)
 
     def test_store_loaders_do_not_create_missing_directories(self):
         workspace = self.root / 'not-built'
         with self.assertRaises(FileNotFoundError):
-            lv_stores.load_phraser_store(workspace=workspace)
+            lv_locations.load_phraser_store(workspace=workspace)
         with self.assertRaises(FileNotFoundError):
-            lv_stores.load_echoframe_store('hubert', 'cross_boundary',
+            lv_locations.load_echoframe_store('hubert', 'cross_boundary',
                 workspace=workspace)
         self.assertFalse(workspace.exists())
 
@@ -438,7 +443,7 @@ class PipelineTests(unittest.TestCase):
             'cross_boundary', self.workspace).name, 'hubert_cross_boundary_2000')
         (directory / 'w2v_word_2200').mkdir()
         with self.assertRaisesRegex(ValueError, 'multiple w2v/word'):
-            lv_stores.load_echoframe_store('w2v', 'word',
+            lv_locations.load_echoframe_store('w2v', 'word',
                 workspace=self.workspace)
 
 

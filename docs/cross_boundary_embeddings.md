@@ -22,15 +22,14 @@ To pass selected objects explicitly instead:
 
 ```python
 from lexicon_validation import cross_boundary_lexicon as cbl
-from lexicon_validation import lv_stores
 from lexicon_validation import embeddings
+from lexicon_validation import lv_locations
 
-cgn = lv_stores.load_phraser_store()
+cgn = lv_locations.load_phraser_store()
 markers = cbl.load_markers(cgn)
 hubert_store = embeddings.compute_embeddings_for_hubert(
     markers, condition='cross_boundary', gpu=True, batch_size=32)
 hubert_store.close()
-lv_stores.close_stores()
 ```
 
 The wrappers derive the actual type count and name stores under
@@ -38,7 +37,7 @@ The wrappers derive the actual type count and name stores under
 They return an open store, which the caller closes. `compute_embeddings`
 accepts a caller-owned store, selected items, and condition, and leaves that
 store open. `create_store` requires the local Phraser store as its `cgn`
-argument. Model wrappers attach the store owning their supplied items.
+argument. Model wrappers register the store owning their supplied items.
 
 Defaults are layers 3, 6, 9, 12, a 2000 ms collar on each side, and batch size
 32. Both models use version 1/checkpoint 200000 from `model_paths.py`.

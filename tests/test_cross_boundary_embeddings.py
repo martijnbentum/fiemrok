@@ -50,7 +50,8 @@ class CrossBoundaryEmbeddingTests(unittest.TestCase):
             dict(label='f d ə', start=1600, end=1850, audio=audio,
                 phrase=phrase),
         ], self.cgn, save=True)
-        self.enterContext(mock.patch.object(stores, 'cgn', self.cgn))
+        self.enterContext(mock.patch.object(stores.locations, 'cgn_lmdb',
+            self.root / 'cgn'))
         self.wav2vec_path = self.enterContext(mock.patch.object(
             cross_embeddings.model_paths, 'get_pretrained_wav2vec2_model_path',
             return_value=Path('/unused/wav2vec2/checkpoint_200000')))
@@ -86,7 +87,7 @@ class CrossBoundaryEmbeddingTests(unittest.TestCase):
         self.assertEqual(len(wav2vec.model_registry.model_metadatas), 1)
         self.assertEqual(len(hubert.model_registry.model_metadatas), 1)
 
-    def test_loader_attaches_shared_cgn_without_registering_models(self):
+    def test_loader_registers_shared_cgn_without_registering_models(self):
         path = self.root / 'another'
         store = stores.load_echoframe_cross_boundary_store(path)
         self.addCleanup(store.close)

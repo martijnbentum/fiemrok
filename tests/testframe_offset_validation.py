@@ -206,7 +206,7 @@ class FrameOffsetValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, 'word_keys.pkl').write_bytes(pickle.dumps(keys))
             with (mock.patch.object(validation, 'load_index', return_value=index),
-                mock.patch.object(validation.lv_stores, 'load_phraser_store',
+                mock.patch.object(validation.lv_locations, 'load_phraser_store',
                     return_value=materials) as local,
                 mock.patch.object(validation, 'load_model', return_value='model'),
                 mock.patch.object(validation, 'evaluate_words') as evaluate):
