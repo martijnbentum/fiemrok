@@ -1,5 +1,5 @@
 from collections import Counter
-from itertools import groupby, pairwise
+from itertools import pairwise
 from math import isfinite
 from numbers import Real
 from pathlib import Path
@@ -158,8 +158,8 @@ class CrossBoundaryLexicon:
             duration_tokens)
         del starting_types
 
-        _filter_candidate_groups(tokens_by_type, _within_range_phones,
-            'Phone duration flags within_range')
+        _filter_candidate_groups(tokens_by_type, _reliable_phones,
+            'Phone flags within_range and timing certain')
         speech = _CandidateSpeechOverlap()
         _filter_candidate_groups(tokens_by_type, speech.is_clear,
             'Exclude overlapping speech')
@@ -185,10 +185,11 @@ class CrossBoundaryLexicon:
         return candidates
 
 
-def _within_range_phones(sequence):
-    '''Require a positive duration assessment on every constituent phone.'''
+def _reliable_phones(sequence):
+    '''Require within_range duration and certain timing on every phone.'''
     for phone in sequence.phones:
         if phone.duration_outlier != 'within_range': return False
+        if phone.timing_uncertain: return False
     return True
 
 
@@ -248,10 +249,15 @@ class PhraseSequences:
     def make_cross_word_boundary_phone_sequences(self):
         '''Set sequences crossing one boundary, excluding full linked words.
         Omit the left word's first phone and the right word's last phone.
+        Pairs are adjacent phrase words; a word without phones (such as an
+        unaligned AWD !-word) blocks the boundaries on both its sides.
         '''
         phones = sorted(self.phrase.phones, key=lambda phone: phone.start)
-        groups = groupby(phones, key=lambda phone: phone.word.key)
-        word_phones = [tuple(group) for _, group in groups]
+        by_word = {}
+        for phone in phones:
+            by_word.setdefault(phone.word.key, []).append(phone)
+        words = sorted(self.phrase.words, key=lambda w: (w.start, w.end))
+        word_phones = [tuple(by_word.get(word.key, ())) for word in words]
         self.sequences = []
         word_start = 0
         cbs = CrossBoundarySequence

@@ -27,10 +27,10 @@ def make_phrase(words, component='b', start=1000, variant='nl'):
             phone_start = start + len(phones) * 100
             phone = SimpleNamespace(label=label, start=phone_start,
                 end=phone_start + 100, word=word,
-                duration_outlier='within_range')
+                duration_outlier='within_range', timing_uncertain=False)
             phones.append(phone)
         word.end = start + len(phones) * 100
-    audio.words = phrase_words
+    audio.words = list(phrase_words)
     return SimpleNamespace(phones=phones, words=phrase_words, audio=audio,
         audio_id=b'audio', speaker_id=b'speaker')
 
@@ -84,6 +84,13 @@ class ExtractionTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertEqual(cbl.PhraseSequences(
                     make_phrase(words)).sequences, [])
+
+    def test_word_without_phones_blocks_both_boundaries(self):
+        phrase = make_phrase([['a', 'b'], [], ['c', 'd'], ['e', 'f']])
+        ps = cbl.PhraseSequences(phrase)
+        self.assertEqual([s.phoneme_sequence for s in ps.sequences], ['d e'])
+        self.assertEqual([(s.start_index, s.end_index) for s in ps.sequences],
+            [(3, 5)])
 
     def test_equal_word_labels_still_have_distinct_word_boundaries(self):
         phrase = make_phrase([['a', 'a'], ['a', 'a'], ['a', 'a']])
@@ -243,7 +250,7 @@ class LexiconTests(unittest.TestCase):
         self.assertIn('Absolute duration (100-1500 ms): 2 types, '
             '13 tokens retained; whole types removed: 1; tokens removed: 2',
             report)
-        self.assertIn('Phone duration flags within_range: 2 types, '
+        self.assertIn('Phone flags within_range and timing certain: 2 types, '
             '12 tokens retained; '
             'whole types removed: 0; tokens removed: 1', report)
         self.assertIn('Frequency (>= 10/type): 1 types, 10 tokens retained; '
@@ -301,6 +308,16 @@ class LexiconTests(unittest.TestCase):
                     self.assertEqual(lexicon.collect_candidate_tokens(2), {})
                     retained = lexicon.collect_candidate_tokens(1)['a n']
                     self.assertEqual(len(retained), 1)
+
+    def test_timing_uncertain_phones_are_excluded(self):
+        for position in (0, 1):
+            with self.subTest(position=position):
+                lexicon = self.make_duration_lexicon([200, 200])
+                sequence = lexicon.phrase_sequences[0].sequences[0]
+                sequence.phones[position].timing_uncertain = True
+                self.assertEqual(lexicon.collect_candidate_tokens(2), {})
+                retained = lexicon.collect_candidate_tokens(1)['a n']
+                self.assertEqual(len(retained), 1)
 
     def test_overlap_uses_exact_target_span_and_other_speaker_speech(self):
         for start, end, speaker, label, kept in (

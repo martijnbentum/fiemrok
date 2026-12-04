@@ -56,9 +56,14 @@ Phraser's `build_word_lexicon`: they need at least two phones, the store's
 `within_range` duration flag, no recorded timing concern, and no overlap
 with another speaker's speech. The duration
 flag holds per-type fences assessed over the whole source store, not only
-the local material. Cross-boundary sequences require every constituent
-phone's duration flag to be `within_range`, and exclude their target span
-when it overlaps another speaker's speech. No per-type cross-boundary IQR
+the local material. Afterwards `word_lexicon.keep_complete_words` drops
+tokens whose phones do not tile the word span: AWD assigns a phone shared
+across a word boundary (FON `=`) to one word only and leaves some segments
+unlabelled, so such tokens miss a phone. Cross-boundary sequences span two adjacent phrase
+words; a word without phones (an unaligned AWD `!` word) blocks the
+boundaries on both its sides. Every constituent phone needs a
+`within_range` duration flag and no timing concern, and the target span
+must not overlap another speaker's speech. No per-type cross-boundary IQR
 filter is applied. Frequency eligibility and sampling happen afterward.
 Each accepted type supplies exactly `n_tokens` occurrences; the default is
 31.
@@ -239,8 +244,13 @@ Run the local suite with numerical libraries limited to one thread:
 
 ```bash
 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  KMP_DUPLICATE_LIB_OK=TRUE \
   ../fiemrok_env/bin/python -B -m unittest discover -s tests
 ```
+
+On macOS the torch and faiss wheels each bundle `libomp`; loading both in
+one process aborts with `OMP: Error #15` unless `KMP_DUPLICATE_LIB_OK=TRUE`
+is set.
 
 Integration tests build real temporary Phraser/Echoframe stores and all 32
 vector-index conditions with synthetic model outputs, including the initial
