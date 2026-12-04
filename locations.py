@@ -25,8 +25,10 @@ excel_filename = experiment_inputs / 'trialsNewTryWithReps.ods'
 audio_info_dict = fiemrok_experiment / 'audio_info.json'
 
 
-cgn_lmdb = Path('/vol/mlusers/mbentum/phraser/data/cgn_lmdb')
-if not cgn_lmdb.exists(): cgn_lmdb = data / 'cgn_lmdb'
+# CGN source store: the AWD alignment (see docs/cgn_source_store.md).
+cgn_lmdb = Path('/vol/mlusers/mbentum/phraser/data/cgn_awd_clean_lmdb')
+if not cgn_lmdb.exists():
+    cgn_lmdb = Path.home() / 'repos/phraser/data/cgn_awd_lmdb'
 
 
 stimuli = experiment_inputs / 'tom-eye'
