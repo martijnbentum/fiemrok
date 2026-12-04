@@ -66,7 +66,8 @@ def token_features_path(condition, workspace=workspace):
 
 def frequency_path(name, workspace=workspace):
     '''Return a saved corpus frequency file for one unit.'''
-    names = ('word', 'syllable', 'phone', 'cross_boundary_sequence')
+    names = ('word', 'syllable', 'phone', 'cross_boundary_sequence',
+        'cross_boundary_string')
     if name not in names:
         raise ValueError(f'name must be one of {", ".join(names)}')
     return Path(workspace) / 'frequencies' / f'{name}_counts.pkl'

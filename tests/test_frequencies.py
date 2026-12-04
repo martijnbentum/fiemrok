@@ -1,5 +1,6 @@
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest import mock
@@ -22,6 +23,21 @@ def lexicon(segment_class, counts):
 COUNTS = dict(word={'de': 99, 'boom': 9, 'staat': 0},
     syllable={'d ə': 99, 'b oː m': 9}, phone={'d': 999, 'ə': 9, 'b': 99},
     cross_boundary_sequence={'ə b': 9})
+
+
+STRINGS = {'ə b': (9, 2, 0)}
+
+
+def phrase(*words):
+    '''Build a phrase from (word key, phone labels) pairs in time order.'''
+    phones, start = [], 0
+    for key, labels in words:
+        word = SimpleNamespace(key=key)
+        for label in labels.split():
+            phones.append(SimpleNamespace(label=label, word=word,
+                start=start))
+            start += 1
+    return SimpleNamespace(phones=phones[::-1])
 
 
 def table(**columns):
@@ -57,18 +73,40 @@ class FrequencyTests(unittest.TestCase):
         with (tempfile.TemporaryDirectory() as workspace,
             mock.patch.dict(fq.LEXICONS, builders),
             mock.patch.object(fq, 'count_cross_boundary_sequences',
-                return_value=COUNTS['cross_boundary_sequence']) as sequences):
+                return_value=COUNTS['cross_boundary_sequence']) as sequences,
+            mock.patch.object(fq, 'selected_cross_boundary_labels',
+                return_value={'ə b'}),
+            mock.patch.object(fq, 'count_strings',
+                return_value=STRINGS) as strings):
             paths = fq.build_frequencies(store, workspace=workspace)
-            self.assertEqual(set(paths), set(fq.NAMES))
+            self.assertEqual(set(paths), {*fq.NAMES, fq.STRINGS})
+            strings.assert_called_once_with(store.phrases.all(), {'ə b'})
+            self.assertEqual(fq.load_string_counts(workspace), STRINGS)
             for builder in builders.values():
                 builder.assert_called_once_with(store=store, verbose=True,
                     **fq.UNFILTERED)
             self.assertEqual(fq.load_frequencies(workspace), COUNTS)
             fq.build_frequencies(store, workspace=workspace)
             sequences.assert_called_once()
+            strings.assert_called_once()
             builders['word'].assert_called_once()
             fq.build_frequencies(store, overwrite=True, workspace=workspace)
             self.assertEqual(sequences.call_count, 2)
+            self.assertEqual(strings.call_count, 2)
+
+    def test_strings_are_counted_within_across_and_as_whole_words(self):
+        phrases = [
+            # across the boundary of de|boom
+            phrase(('w1', 'd ə'), ('w2', 'b oː m')),
+            # within one word, inside a longer word
+            phrase(('w3', 'h ə b ə n')),
+            # within one word and the whole word
+            phrase(('w4', 'k a'), ('w5', 'ə b'), ('w6', 'n u')),
+        ]
+        counts = fq.count_strings(phrases, {'ə b', 'b oː m', 'x y'})
+        self.assertEqual(counts['ə b'], (3, 2, 1))
+        self.assertEqual(counts['b oː m'], (1, 1, 1))
+        self.assertEqual(counts['x y'], (0, 0, 0))
 
     def test_missing_files_are_reported(self):
         with tempfile.TemporaryDirectory() as workspace:

@@ -186,6 +186,11 @@ every word, syllable and phone in the local store with count-only Phraser
 Lexicons (no eligibility filters; reports kept) and every cross-boundary
 phoneme sequence as the sampler enumerates them, saving
 `frequencies/{word,syllable,phone,cross_boundary_sequence}_counts.pkl`.
+It also saves `frequencies/cross_boundary_string_counts.pkl` from the saved
+cross-boundary selection: for every selected type, all occurrences of its
+phone string in running speech as (total, within one word, as a whole
+word); total minus within counts the boundary crossings.
+`load_string_counts()` reads it.
 `frequency_columns(features, load_frequencies())` returns log10(count + 1)
 arrays in row order: `word_log_freq` (word rows), `left_word_log_freq`,
 `right_word_log_freq` and `sequence_log_freq` (cross-boundary rows), plus

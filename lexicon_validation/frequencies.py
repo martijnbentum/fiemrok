@@ -3,8 +3,11 @@
 Counts cover everything in the local store without eligibility filters:
 words, syllables and phones by label, and cross-boundary phoneme sequences
 as enumerated by the cross-boundary sampler. Columns use log10(count + 1).
+The string counts cover only the selected cross-boundary types: every
+occurrence of their phone strings in running speech, within or across words.
 '''
 
+from collections import Counter
 from pathlib import Path
 import pickle
 import tempfile
@@ -15,6 +18,7 @@ from phraser import Lexicon
 
 from . import cross_boundary_lexicon as cbl
 from . import lv_locations
+from . import token_features
 
 
 LEXICONS = {'word': phraser.build_word_lexicon,
@@ -24,6 +28,7 @@ UNFILTERED = dict(max_retained_tokens_per_type=0, min_duration_ms=None,
     max_duration_ms=None, exclude_duration_outliers=False,
     exclude_timing_uncertain=False, exclude_overlap=False)
 NAMES = (*LEXICONS, 'cross_boundary_sequence')
+STRINGS = 'cross_boundary_string'
 SYLLABLE_SEPARATOR = ' | '
 
 
@@ -35,7 +40,8 @@ def build_frequencies(store=None, overwrite=False,
     overwrite:  rebuild existing files; otherwise they are kept
     workspace:  validation workspace; files go to its frequencies/ folder
     Word, syllable and phone files are count-only Phraser Lexicons with
-    their eligibility reports; the sequence file is a plain dict.
+    their eligibility reports; the sequence file is a plain dict. The string
+    file needs the saved cross-boundary selection (count_strings).
     Returns the paths keyed by unit name.
     '''
     if store is None: store = lv_locations.load_phraser_store(workspace=workspace)
@@ -48,6 +54,10 @@ def build_frequencies(store=None, overwrite=False,
     path = paths['cross_boundary_sequence']
     if overwrite or not path.exists():
         _save_pickle(path, count_cross_boundary_sequences(store))
+    paths[STRINGS] = lv_locations.frequency_path(STRINGS, workspace)
+    if overwrite or not paths[STRINGS].exists():
+        labels = selected_cross_boundary_labels(store, workspace)
+        _save_pickle(paths[STRINGS], count_strings(store.phrases.all(), labels))
     return paths
 
 
@@ -57,6 +67,52 @@ def count_cross_boundary_sequences(store):
         store.phrases.all())
     phrases = sorted(phrases, key=lambda phrase: phrase.key)
     return dict(cbl.CrossBoundaryLexicon(phrases).sequence_counts)
+
+
+def selected_cross_boundary_labels(store, workspace=lv_locations.workspace):
+    '''Return the set of selected cross-boundary type labels.'''
+    _, items = token_features.load_selected_items('cross_boundary', store,
+        workspace)
+    return {item.label for item in items}
+
+
+def count_strings(phrases, labels):
+    '''Count every occurrence of the phone strings in labels per phrase.
+
+    phrases:  Phraser phrases; phones are read in start order
+    labels:   space-separated phone strings
+    Returns {label: (total, within one word, as a whole word)}. An
+    occurrence lies within one word when its first and last phone belong to
+    the same word; it is a whole word when that word has no other phones in
+    the phrase next to it. Total minus within counts boundary crossings.
+    '''
+    lengths = sorted({len(label.split()) for label in labels})
+    total, within, whole = Counter(), Counter(), Counter()
+    for phrase in phrases:
+        phones = sorted(phrase.phones, key=lambda phone: phone.start)
+        names = [phone.label for phone in phones]
+        words = [phone.word.key for phone in phones]
+        n = len(names)
+        for k in lengths:
+            for s in range(n - k + 1):
+                string = ' '.join(names[s:s + k])
+                if string not in labels: continue
+                total[string] += 1
+                if words[s] != words[s + k - 1]: continue
+                within[string] += 1
+                left = s == 0 or words[s - 1] != words[s]
+                right = s + k == n or words[s + k] != words[s]
+                if left and right: whole[string] += 1
+    return {label: (total[label], within[label], whole[label])
+        for label in labels}
+
+
+def load_string_counts(workspace=lv_locations.workspace):
+    '''Return {label: (total, within one word, whole word)} for cb types.'''
+    path = lv_locations.frequency_path(STRINGS, workspace)
+    if not path.exists():
+        raise FileNotFoundError(f'run build_frequencies first: {path}')
+    return _load_pickle(path)
 
 
 def load_frequencies(workspace=lv_locations.workspace):
