@@ -62,11 +62,15 @@ def build_frequencies(store=None, overwrite=False,
 
 
 def count_cross_boundary_sequences(store):
-    '''Count boundary-crossing phoneme sequences in all multi-word phrases.'''
+    '''Count boundary-crossing phoneme sequences in all multi-word phrases.
+    Counts cover all running speech: unusable and non-lexical words do not
+    block boundaries here; words without phones still do.
+    '''
     phrases = cbl.filter_phrases_for_cross_boundary_lexicon(
         store.phrases.all())
     phrases = sorted(phrases, key=lambda phrase: phrase.key)
-    return dict(cbl.CrossBoundaryLexicon(phrases).sequence_counts)
+    lexicon = cbl.CrossBoundaryLexicon(phrases, block_unusable=False)
+    return dict(lexicon.sequence_counts)
 
 
 def selected_cross_boundary_labels(store, workspace=lv_locations.workspace):
@@ -85,26 +89,48 @@ def count_strings(phrases, labels):
     occurrence lies within one word when its first and last phone belong to
     the same word; it is a whole word when that word has no other phones in
     the phrase next to it. Total minus within counts boundary crossings.
+    A word without phones splits the phrase: no string spans it.
     '''
     lengths = sorted({len(label.split()) for label in labels})
-    total, within, whole = Counter(), Counter(), Counter()
+    counts = Counter(), Counter(), Counter()
     for phrase in phrases:
-        phones = sorted(phrase.phones, key=lambda phone: phone.start)
-        names = [phone.label for phone in phones]
-        words = [phone.word.key for phone in phones]
-        n = len(names)
-        for k in lengths:
-            for s in range(n - k + 1):
-                string = ' '.join(names[s:s + k])
-                if string not in labels: continue
-                total[string] += 1
-                if words[s] != words[s + k - 1]: continue
-                within[string] += 1
-                left = s == 0 or words[s - 1] != words[s]
-                right = s + k == n or words[s + k] != words[s]
-                if left and right: whole[string] += 1
+        for phones in _phone_runs(phrase):
+            _count_run(phones, lengths, labels, counts)
+    total, within, whole = counts
     return {label: (total[label], within[label], whole[label])
         for label in labels}
+
+
+def _phone_runs(phrase):
+    '''Split a phrase's time-ordered phones at words without phones.'''
+    by_word = {}
+    for phone in sorted(phrase.phones, key=lambda phone: phone.start):
+        by_word.setdefault(phone.word.key, []).append(phone)
+    runs, run = [], []
+    for word in sorted(phrase.words, key=lambda word: (word.start, word.end)):
+        phones = by_word.get(word.key, [])
+        if phones: run.extend(phones)
+        elif run: runs, run = runs + [run], []
+    if run: runs.append(run)
+    return runs
+
+
+def _count_run(phones, lengths, labels, counts):
+    '''Add the occurrences in one unbroken phone run to counts.'''
+    total, within, whole = counts
+    names = [phone.label for phone in phones]
+    words = [phone.word.key for phone in phones]
+    n = len(names)
+    for k in lengths:
+        for s in range(n - k + 1):
+            string = ' '.join(names[s:s + k])
+            if string not in labels: continue
+            total[string] += 1
+            if words[s] != words[s + k - 1]: continue
+            within[string] += 1
+            left = s == 0 or words[s - 1] != words[s]
+            right = s + k == n or words[s + k] != words[s]
+            if left and right: whole[string] += 1
 
 
 def load_string_counts(workspace=lv_locations.workspace):

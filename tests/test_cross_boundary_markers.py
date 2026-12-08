@@ -112,3 +112,49 @@ class MarkerTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipIf(phraser is None, 'phraser is required for marker integration')
+class MarkerGapTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = directory.name
+        self.store = phraser.Store(path=self.path)
+        self.addCleanup(lambda: self.store.close())
+        audio = self.store.create(phraser.Audio,
+            filename='/cgn/comp-b/nl/sample.wav', duration=400, save=True)
+        speaker = self.store.create(phraser.Speaker, name='speaker',
+            dataset='test', save=True)
+        speaker.add_audio(audio)
+        identity = dict(audio_id=audio.identifier, speaker_id=speaker.identifier)
+        phrase = phraser.Phrase('phrase', 0, 400, **identity)
+        # 40 ms of silence between the words: 160-200
+        spans = ((0, 160, [('x', 0, 80), ('a', 80, 160)]),
+            (200, 400, [('n', 200, 300), ('x', 300, 400)]))
+        for start, end, phones in spans:
+            word = phraser.Word('word', start, end, **identity)
+            syllable = phraser.Syllable('syllable', start, end, **identity)
+            phrase.add_child(word)
+            word.add_child(syllable)
+            for label, a, b in phones:
+                phone = phraser.Phone(label, a, b, **identity)
+                phone.duration_outlier = 'within_range'
+                syllable.add_child(phone)
+        self.store.save_many(phrase.items)
+        self.lexicon = cbl.CrossBoundaryLexicon([phrase])
+        plan = cbl.plan_sampling(self.lexicon, {2: 1}, n_tokens=1)
+        self.lexicon.sample_lexicon(plan, min_types=1, max_attempts=1)
+
+    def test_saved_marker_keeps_the_pause_in_token_features(self):
+        from lexicon_validation import token_features as tf
+        keys_path = pathlib.Path(self.path) / 'marker_keys.pkl'
+        self.lexicon.make_markers(self.store, save=True, keys_path=keys_path)
+        self.store.close()
+        self.store = phraser.Store(path=self.path)
+        restored = cbl.load_markers(self.store, keys_path=keys_path)
+        self.assertEqual([m.label for m in restored], ['a n'])
+        self.addCleanup(tf.clear_cache)
+        features = tf.build_token_features(restored)
+        self.assertEqual(features['boundary_gap_ms'].tolist(), [40])
+        self.assertEqual(features['boundary_index'].tolist(), [1])

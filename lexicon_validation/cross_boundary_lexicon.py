@@ -6,6 +6,7 @@ from pathlib import Path
 import pickle
 
 from phraser import overlap
+from phraser.sampling import cgn
 from progressbar import progressbar
 
 import lexicon_helper
@@ -25,7 +26,15 @@ def load_markers(store, keys_path=locations.cross_boundary_marker_keys):
 class CrossBoundaryLexicon:
     '''Hold phrase sequences and aggregate counts by phoneme string.'''
 
-    def __init__(self, phrases, min_duration_ms=100, max_duration_ms=1500):
+    def __init__(self, phrases, min_duration_ms=100, max_duration_ms=1500,
+        block_unusable=True):
+        '''phrases:          phrases to scan for boundary-crossing sequences
+        min_duration_ms:  inclusive candidate duration minimum
+        max_duration_ms:  inclusive candidate duration maximum
+        block_unusable:   unusable and non-lexical words (CGN labels) block
+                          the boundaries on both their sides; words without
+                          phones always do
+        '''
         for name, value in (('min_duration_ms', min_duration_ms),
             ('max_duration_ms', max_duration_ms)):
             if (isinstance(value, bool) or not isinstance(value, Real)
@@ -35,6 +44,7 @@ class CrossBoundaryLexicon:
             raise ValueError('min_duration_ms must not exceed max_duration_ms')
         self.min_duration_ms = min_duration_ms
         self.max_duration_ms = max_duration_ms
+        self.block_unusable = block_unusable
         self.successful_seed = None
         self.sampling_result = None
         ps = PhraseSequences
@@ -250,7 +260,10 @@ class PhraseSequences:
         '''Set sequences crossing one boundary, excluding full linked words.
         Omit the left word's first phone and the right word's last phone.
         Pairs are adjacent phrase words; a word without phones (such as an
-        unaligned AWD !-word) blocks the boundaries on both its sides.
+        unaligned AWD !-word) blocks the boundaries on both its sides, and
+        so does an unusable or non-lexical word unless the parent lexicon
+        sets block_unusable to False. start_index stays an offset into the
+        phrase's time-ordered phones.
         '''
         phones = sorted(self.phrase.phones, key=lambda phone: phone.start)
         by_word = {}
@@ -258,18 +271,23 @@ class PhraseSequences:
             by_word.setdefault(phone.word.key, []).append(phone)
         words = sorted(self.phrase.words, key=lambda w: (w.start, w.end))
         word_phones = [tuple(by_word.get(word.key, ())) for word in words]
+        block = self.parent is None or self.parent.block_unusable
+        blocked = [block and blocks_boundaries(word) for word in words]
         self.sequences = []
         word_start = 0
-        cbs = CrossBoundarySequence
-
-        for left, right in pairwise(word_phones):
-            for start in range(1, len(left)):
-                for stop in range(1, len(right)):
-                    phones = left[start:] + right[:stop]
-                    start_index = word_start + start
-                    sequence = cbs(phones, start_index, self)
-                    self.sequences.append(sequence)
+        for index, (left, right) in enumerate(pairwise(word_phones)):
+            if not (blocked[index] or blocked[index + 1]):
+                self._add_pair_sequences(left, right, word_start)
             word_start += len(left)
+
+    def _add_pair_sequences(self, left, right, word_start):
+        '''Add every left-tail plus right-head sequence of one word pair.'''
+        for start in range(1, len(left)):
+            for stop in range(1, len(right)):
+                phones = left[start:] + right[:stop]
+                sequence = CrossBoundarySequence(phones, word_start + start,
+                    self)
+                self.sequences.append(sequence)
 
     def can_select(self, sequence):
         if sequence.parent is not self: return False
@@ -345,6 +363,12 @@ class CrossBoundarySequence:
     def __eq__(self, other):
         if not isinstance(other, CrossBoundarySequence): return NotImplemented
         return self.phoneme_sequence == other.phoneme_sequence
+
+
+def blocks_boundaries(word):
+    '''Whether a word's label (CGN AWD) makes its boundaries unusable.'''
+    return cgn.is_unusable_label(word.label) or cgn.is_non_lexical_label(
+        word.label)
 
 
 def filter_phrases_with_insufficient_words(phrases, min_words=2):

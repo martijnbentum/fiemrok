@@ -65,8 +65,8 @@ def shared_right_word(features, queries, others):
 def shared_previous_word(features, queries, others):
     '''Return 1.0 where the words just before both tokens match.
 
-    NaN where either token has no preceding word: an empty context or the
-    '*' padding at recording edges.
+    NaN where either token has no preceding word: an empty context, the
+    '*' padding at recording edges or an unusable context word ('?').
     '''
     return _shared_context(features, 'left_words', queries, others, -1)
 
@@ -84,7 +84,7 @@ def shared_context_word(features, queries, others):
     pairs = zip(query_left.flat, query_right.flat, other_left.flat,
         other_right.flat)
     shared = [bool((set(a.split() + b.split()) & set(c.split() + d.split()))
-        - {'*'}) for a, b, c, d in pairs]
+        - {'*', '?'}) for a, b, c, d in pairs]
     return np.asarray(shared).reshape(other_left.shape)
 
 
@@ -210,9 +210,11 @@ def _shared_context(features, name, queries, others, position):
 
 
 def _word_at(text, position):
-    '''Return the context word at position; '' for padding or no context.'''
+    '''Return the context word at position; '' for padding (*), an
+    unusable context word (?) or no context.
+    '''
     word = text.split()[position] if text else ''
-    return '' if word == '*' else word
+    return '' if word in ('*', '?') else word
 
 
 def _check_cross_boundary(features):

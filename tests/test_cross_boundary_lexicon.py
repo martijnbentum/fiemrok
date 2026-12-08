@@ -19,7 +19,7 @@ def make_phrase(words, component='b', start=1000, variant='nl'):
     phones = []
     phrase_words = []
     for word_index, labels in enumerate(words):
-        word = SimpleNamespace(key=word_index, label=' '.join(labels),
+        word = SimpleNamespace(key=word_index, label=''.join(labels),
             start=start + len(phones) * 100, audio_id=b'audio',
             speaker_id=b'speaker')
         phrase_words.append(word)
@@ -60,6 +60,27 @@ class ExtractionTests(unittest.TestCase):
                 self.assertIsNot(phones[0], left[0])
                 self.assertIsNot(phones[-1], right[-1])
                 self.assertIs(sequence.parent, ps)
+
+    def test_unusable_and_non_lexical_words_block_their_boundaries(self):
+        phrase = make_phrase([['a', 'b'], ['c', 'd'], ['e', 'f'], ['g', 'h'],
+            ['i', 'j']])
+        phrase.words[1].label = 'vij*a'
+        phrase.words[3].label = 'uh'
+        ps = cbl.PhraseSequences(phrase)
+        self.assertEqual(ps.sequences, [])
+        phrase.words[3].label = 'Boom'
+        ps = cbl.PhraseSequences(phrase)
+        self.assertEqual([(s.start_index, s.end_index) for s in ps.sequences],
+            [(5, 7), (7, 9)])
+
+    def test_block_unusable_false_keeps_label_boundaries(self):
+        phrase = make_phrase([['a', 'b'], ['c', 'd'], ['e', 'f']])
+        phrase.words[1].label = 'xxx'
+        with redirect_stdout(StringIO()):
+            blocked = cbl.CrossBoundaryLexicon([phrase])
+            kept = cbl.CrossBoundaryLexicon([phrase], block_unusable=False)
+        self.assertEqual(blocked.sequence_counts, Counter())
+        self.assertEqual(kept.sequence_counts, Counter({'b c': 1, 'd e': 1}))
 
     def test_orders_phones_by_time_without_reordering_phrase(self):
         phrase = make_phrase([['a', 'b'], ['c', 'd']])

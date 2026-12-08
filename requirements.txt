@@ -8,7 +8,7 @@ progressbar2
 
 # Additional pip-installable repositories requested for this environment.
 git+https://github.com/martijnbentum/to_vector.git
-# Phraser 0.3.13+ supplies Lexicon save/load and overlap-aware selection.
+# Phraser 0.4.19+ supplies the lexicon exclude conditions and CGN word rules.
 git+https://github.com/martijnbentum/phraser.git
 # Use Echoframe 0.1.191+ for efficient shard-grouped batch reads.
 git+https://github.com/martijnbentum/echoframe.git
@@ -16,5 +16,7 @@ git+https://github.com/martijnbentum/frame.git
 git+https://github.com/martijnbentum/speech-vector-search.git
 git+https://github.com/martijnbentum/ssh-audio-play.git
 git+https://github.com/martijnbentum/dutch-syllabifier.git
+# dutch-text-clean 0.1.1+ supplies the CGN word-label helpers.
+git+https://github.com/martijnbentum/dutch-text-clean.git
 git+https://github.com/martijnbentum/celex.git
 git+https://github.com/martijnbentum/sonority_rsa.git

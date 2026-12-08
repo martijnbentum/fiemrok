@@ -3,7 +3,8 @@
 This pipeline belongs to `lexicon_validation`, independently of
 `fiemrok_experiment`. Run from `repo/` with the workspace environment active.
 CGN and the two model checkpoints must be accessible for the full rebuild.
-Use Phraser 0.3.13 or newer for saved Lexicon support. What the validation
+Use Phraser 0.4.19 or newer (lexicon exclude conditions, CGN word
+rules) and dutch-text-clean 0.1.1 or newer. What the validation
 measures as a word effect is defined in [word_effect.md](word_effect.md).
 
 ```python
@@ -52,18 +53,36 @@ With the defaults, the local material store contains Netherlandic Dutch
 outside CGN components `c,d,m`. Component and variant filtering occurs
 only when building that store, and is not repeated during sampling.
 Duration must be within 100-1500 ms, inclusive. Words are selected with
-Phraser's `build_word_lexicon`: they need at least two phones, the store's
-`within_range` duration flag, no recorded timing concern, and no overlap
-with another speaker's speech. The duration
-flag holds per-type fences assessed over the whole source store, not only
-the local material. Afterwards `word_lexicon.keep_complete_words` drops
-tokens whose phones do not tile the word span: AWD assigns a phone shared
-across a word boundary (FON `=`) to one word only and leaves some segments
-unlabelled, so such tokens miss a phone. Cross-boundary sequences span two adjacent phrase
-words; a word without phones (an unaligned AWD `!` word) blocks the
-boundaries on both its sides. Every constituent phone needs a
-`within_range` duration flag and no timing concern, and the target span
-must not overlap another speaker's speech. No per-type cross-boundary IQR
+Phraser's `build_word_lexicon`: they need at least two phones that tile the
+word span (`Phones cover the span`; AWD assigns a phone shared across a
+word boundary, FON `=`, or an inserted linking phone, FON `-`, to one word
+and leaves some segments unlabelled), the store's `within_range` duration
+flag, no recorded timing concern, and no overlap with another speaker's
+speech. The duration flag holds per-type fences assessed over the whole
+source store, not only the local material. Then the exclusions
+(`word_lexicon.word_exclusions`) run as report stages, in this order:
+
+- `Unusable label`: CGN AWD `!` prefix (unreliable segmentation), star
+  codes (`d*a`, `tomorrow*v`), several words, `_`, `xxx`/`ggg`, a
+  leading or trailing dash (`phraser.sampling.cgn.is_unusable_label`).
+- `Non-lexical label`: filled pauses, backchannels and markers (`uh`,
+  `mm-hu`).
+- `Label has capitals`: mostly names; CGN does not capitalise sentence
+  starts. Labels are not lowercased.
+- `Missing shared phone`: the store flags `missing_shared_phone`; the
+  word lacks a shared phone that went to its neighbour.
+- `Touches an unreliable word`: the previous or next word of the speaker
+  (across phrases, from all words) is `!`, `xxx`/`ggg`, `*x` or `*a`
+  and touches the word without a gap.
+
+Cross-boundary sequences span two adjacent phrase words. A word without
+phones (an unaligned AWD `!` word) blocks the boundaries on both its
+sides, and so does a word with an unusable or non-lexical label; a word
+with capitals does not, so names may be constituents. Every constituent
+phone needs a `within_range` duration flag and no timing concern, and the
+target span must not overlap another speaker's speech. A pause between
+the two words stays inside the item; token feature `boundary_gap_ms`
+records it (0 for words). No per-type cross-boundary IQR
 filter is applied. Frequency eligibility and sampling happen afterward.
 Each accepted type supplies exactly `n_tokens` occurrences; the default is
 31.
@@ -81,7 +100,9 @@ during building. The pipeline supplies its quota explicitly, then calls
 to freeze its exact per-type selection. Sampling returns a new lexicon and
 drops types with too few retained keys; `.token_keys` gives its ordered keys.
 
-To reuse a previously built inventory without rescanning words:
+To reuse a previously built inventory without rescanning words (only an
+inventory built with the current rules; a saved inventory skips
+`select_words` and its exclusions):
 
 ```python
 pipeline.prepare_samples(n_tokens=31, random_seed=0,

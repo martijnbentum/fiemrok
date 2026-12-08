@@ -29,15 +29,20 @@ STRINGS = {'ə b': (9, 2, 0)}
 
 
 def phrase(*words):
-    '''Build a phrase from (word key, phone labels) pairs in time order.'''
-    phones, start = [], 0
+    '''Build a phrase from (word key, phone labels) pairs in time order; an
+    empty label string makes a word without phones.
+    '''
+    phones, phrase_words, start = [], [], 0
     for key, labels in words:
-        word = SimpleNamespace(key=key)
+        word = SimpleNamespace(key=key, start=start)
         for label in labels.split():
             phones.append(SimpleNamespace(label=label, word=word,
                 start=start))
             start += 1
-    return SimpleNamespace(phones=phones[::-1])
+        if not labels: start += 1
+        word.end = start
+        phrase_words.append(word)
+    return SimpleNamespace(phones=phones[::-1], words=phrase_words[::-1])
 
 
 def table(**columns):
@@ -107,6 +112,12 @@ class FrequencyTests(unittest.TestCase):
         self.assertEqual(counts['ə b'], (3, 2, 1))
         self.assertEqual(counts['b oː m'], (1, 1, 1))
         self.assertEqual(counts['x y'], (0, 0, 0))
+
+    def test_strings_do_not_span_a_word_without_phones(self):
+        phrases = [phrase(('w1', 'd ə'), ('w2', ''), ('w3', 'b oː m'))]
+        counts = fq.count_strings(phrases, {'ə b', 'b oː m'})
+        self.assertEqual(counts['ə b'], (0, 0, 0))
+        self.assertEqual(counts['b oː m'], (1, 1, 1))
 
     def test_missing_files_are_reported(self):
         with tempfile.TemporaryDirectory() as workspace:

@@ -121,6 +121,23 @@ class TokenFeatureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'non-negative'):
             tf.build_token_features([self.de], n_context_words=-1)
 
+    def test_unusable_context_labels_are_written_as_question_marks(self):
+        self.audio.phrases[0].words[0].label = '!ja ggg'
+        self.audio.phrases[0].words[1].label = 'uh'
+        features = tf.build_token_features([self.de, self.marker],
+            n_context_words=2)
+        self.assertEqual(features['left_words'].tolist(), ['* *', '* de'])
+        self.assertEqual(features['right_words'].tolist(),
+            ['boom staat', '? ?'])
+
+    def test_boundary_gap_is_the_pause_between_the_two_words(self):
+        features = tf.build_token_features([self.marker, self.boom])
+        self.assertEqual(features['boundary_gap_ms'].tolist(), [0, 0])
+        for item in self.staat.phones: item.start += 40; item.end += 40
+        self.marker.end += 40
+        features = tf.build_token_features([self.marker])
+        self.assertEqual(features['boundary_gap_ms'].tolist(), [40])
+
     def test_rows_keep_input_order_across_recordings(self):
         phrase, de, boom, _ = make_phrase()
         for item in (de, boom):

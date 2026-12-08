@@ -166,6 +166,19 @@ segments, or different morphosyntactic contexts).
 
 ## Decisions
 
+- Word types exclude CGN AWD material that is not a clean word token:
+  unreliable segmentation (`!`), star codes, markers, filled pauses,
+  unfinished words, labels with capitals (mostly names) and words missing
+  a shared phone, plus words touching unreliable material on either side
+  (rules in [lexicon_validation_pipeline.md](lexicon_validation_pipeline.md)).
+  Cross-boundary items are not built across unusable or non-lexical
+  words; names may be constituents.
+- A pause between the two words of a cross-boundary item is a boundary cue
+  and stays in the item; `boundary_gap_ms` records it for the boundary
+  sensitivity model. About 12% of word boundaries inside phrases have
+  one (median 101 ms).
+- Frequency counts for cross-boundary sequences cover all running speech,
+  including stretches the sample excludes.
 - Mean pooling is the main analysis; center pooling is a check, since a
   cross-boundary item's centre frame can sit on the word boundary.
 - Cross-boundary strings identical to a word form are an edge case and get

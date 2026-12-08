@@ -73,7 +73,7 @@ class WordSelectionTests(unittest.TestCase):
     def test_each_filter_removes_tokens_before_the_type_quota(self):
         for _ in range(3): self.add_word('keep')
         for _ in range(3): self.add_word('single', phones=('a',))
-        self.add_word('short', duration=99)
+        self.add_word('short', duration=98)
         for _ in range(2): self.add_word('short')
         self.add_word('outlier', flag='long')
         for _ in range(2): self.add_word('outlier')
@@ -103,24 +103,33 @@ class WordSelectionTests(unittest.TestCase):
         keys, report = self.select(n_tokens=3)
         self.assertEqual(self.labels(keys), {'keep': 3})
         rows = [line.split() for line in report.splitlines()]
-        coverage = next(row for row in rows if row[:5] == ['Phones', 'cover',
-            'the', 'word', 'span'])
-        self.assertEqual(coverage[5:], ['5', '1', '2', '0', '1'])
+        coverage = next(row for row in rows
+            if row[:4] == ['Phones', 'cover', 'the', 'span'])
+        self.assertEqual(coverage[4:], ['5', '1', '2', '0', '1'])
         quota = [row for row in rows if row[:6] == ['At', 'least', '3',
             'tokens', 'per', 'type']]
         self.assertEqual(quota[-1][6:], ['3', '2', '1', '1', '0'])
 
-    def test_complete_phones_requires_tiling_without_gaps(self):
-        word = SimpleNamespace(start=0, end=200, phones=[
-            SimpleNamespace(start=100, end=200),
-            SimpleNamespace(start=0, end=100)])
-        self.assertTrue(wl.complete_phones(word))
-        for phones in ([(0, 90), (100, 200)], [(10, 100), (100, 200)],
-            [(0, 100), (100, 190)], []):
-            with self.subTest(phones=phones):
-                word.phones = [SimpleNamespace(start=a, end=b)
-                    for a, b in phones]
-                self.assertFalse(wl.complete_phones(word))
+    def test_label_rules_then_neighbour_rule(self):
+        for _ in range(2): self.add_word('keep')
+        for label in ('Boom', 'uh', 'd*a', '!ja', 'mond-'):
+            self.add_word(label)
+        self.add_word('shared')
+        self.phrases[-1].words[0].missing_shared_phone = True
+        self.add_word('xxx')
+        self.start -= 100
+        self.add_word('next')
+        keys, report = self.select(sample=False)
+        self.assertEqual(self.labels(keys), {'keep': 2})
+        expected = {'Unusable label': ['6', '4'],
+            'Non-lexical label': ['5', '1'],
+            'Label has capitals': ['4', '1'],
+            'Missing shared phone': ['3', '1'],
+            'Touches an unreliable word': ['2', '1']}
+        for condition, counts in expected.items():
+            row = next(line for line in report.splitlines()
+                if line.startswith(condition))
+            self.assertEqual(row[len(condition):].split()[:2], counts)
 
     def test_inventory_retains_all_eligible_tokens_before_sampling(self):
         for _ in range(5): self.add_word('word')

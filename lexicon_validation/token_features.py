@@ -8,6 +8,7 @@ import pickle
 import re
 
 import numpy as np
+from phraser.sampling import cgn
 from progressbar import progressbar
 
 from . import lv_locations
@@ -21,7 +22,7 @@ COLUMNS = ('label', 'phraser_key', 'speaker', 'gender', 'age', 'recording',
     'component', 'start_ms', 'end_ms', 'duration_ms', 'phones', 'n_phones',
     'syllables', 'n_syllables', 'phrase_key', 'n_phrase_words', 'word_position',
     'phrase_initial', 'phrase_final', 'left_word', 'right_word',
-    'boundary_index', 'left_words', 'right_words', 'articulation_rate',
+    'boundary_index', 'boundary_gap_ms', 'left_words', 'right_words', 'articulation_rate',
     'rate_speech_s')
 
 
@@ -141,18 +142,32 @@ def _item_features(item, speakers, streams, n_context_words):
         phrase_key=item.phrase.key, n_phrase_words=len(phrase_words),
         word_position=first, phrase_initial=first == 0,
         phrase_final=last == len(phrase_words) - 1, left_word='',
-        right_word='', boundary_index=-1)
+        right_word='', boundary_index=-1, boundary_gap_ms=0)
     stream = _speaker_stream(item, streams)
     context = context_labels(stream['words'], words, n_context_words)
     rate, speech_ms = _articulation_rate(stream, item)
-    features.update(left_words=' '.join(context['left_context']),
-        right_words=' '.join(context['right_context']),
+    left = [context_label(label) for label in context['left_context']]
+    right = [context_label(label) for label in context['right_context']]
+    features.update(left_words=' '.join(left), right_words=' '.join(right),
         articulation_rate=rate, rate_speech_s=speech_ms / 1000)
     if item.object_type == 'Marker':
         right = words[1]
+        index = sum(phone.start < right.start for phone in phones)
+        gap = phones[index].start - phones[index - 1].end
         features.update(left_word=words[0].label, right_word=right.label,
-            boundary_index=sum(phone.start < right.start for phone in phones))
+            boundary_index=index, boundary_gap_ms=gap)
     return features
+
+
+def context_label(label):
+    '''Write unusable and non-lexical context labels (CGN) as ?, so a
+    multi-word label cannot shift the context words and a marker never
+    counts as a shared word. The * padding stays.
+    '''
+    if label == '*': return label
+    if cgn.is_unusable_label(label) or cgn.is_non_lexical_label(label):
+        return '?'
+    return label
 
 
 def _target_phones_and_words(item):
