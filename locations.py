@@ -26,7 +26,7 @@ audio_info_dict = fiemrok_experiment / 'audio_info.json'
 
 
 # CGN source store: the AWD alignment (see docs/cgn_source_store.md).
-cgn_lmdb = Path('/vol/mlusers/mbentum/phraser/data/cgn_awd_clean_lmdb')
+cgn_lmdb = Path('/vol/mlusers/mbentum/phraser/data/cgn_awd_lmdb')
 if not cgn_lmdb.exists():
     cgn_lmdb = Path.home() / 'repos/phraser/data/cgn_awd_lmdb'
 

@@ -1,9 +1,11 @@
 # CGN source store
 
 `locations.cgn_lmdb` is the CGN Phraser store that all experiments read:
-the AWD alignment, `cgn_awd_clean_lmdb` (release 2026-12-03) in
+the AWD alignment, `cgn_awd_lmdb` (release 2026-12-07) in
 `/vol/mlusers/mbentum/phraser/data/` on the servers, and its local copy
-`~/repos/phraser/data/cgn_awd_lmdb` (same release, same sha256).
+`~/repos/phraser/data/cgn_awd_lmdb` (same release, same sha256). The
+previous release (2026-12-04) is kept as `archived_cgn_awd_lmdb` in the
+same server folder; its store keys differ from the current release.
 
 Before 2026-12-04 it was the WebMAUS store
 `/vol/mlusers/mbentum/phraser/data/cgn_lmdb`. Store keys differ between the
