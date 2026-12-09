@@ -148,12 +148,37 @@ class FrameOffsetCurveTests(unittest.TestCase):
             adjacency = foc.build_marker_adjacency(markers,
                 stream_words=lambda item: stream)
         np.testing.assert_array_equal(adjacency['a_label'], ['w2', 'w3'])
-        np.testing.assert_array_equal(adjacency['b_key'], [b'w3', b'w4'])
+        self.assertEqual(foc.slot_keys(adjacency, 'b'), [b'w3', b'w4'])
         np.testing.assert_array_equal(adjacency['prev_label'], ['w1', 'w2'])
-        np.testing.assert_array_equal(adjacency['next_key'], [b'w4', b''])
+        self.assertEqual(foc.slot_keys(adjacency, 'next'), [b'w4', b''])
         np.testing.assert_array_equal(adjacency['prev_gap'], [50, 0])
         np.testing.assert_array_equal(adjacency['next_gap'], [0, np.nan])
         np.testing.assert_array_equal(adjacency['next_end'], [500, np.nan])
+
+    def test_marker_keys_keep_trailing_zero_bytes_through_the_cache(self):
+        keys = [b'\x01' * 21 + b'\x00', b'\x02' * 22, b'\x00' * 22,
+            b'\x03' * 21 + b'\x00']
+        stream = [SimpleNamespace(key=key, label=f'w{i}', start=i * 100,
+            end=i * 100 + 100, audio_key='r', speaker_key='s')
+            for i, key in enumerate(keys)]
+        markers = [SimpleNamespace(words=stream[1:3], audio_key='r',
+            speaker_key='s')]
+        with mock.patch.object(foc.token_features, '_target_phones_and_words',
+            side_effect=lambda item: ([], item.words)):
+            adjacency = foc.build_marker_adjacency(markers,
+                stream_words=lambda item: stream)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'adjacency.npz'
+            foc._save_npz(path, adjacency)
+            loaded = foc._load_npz(path)
+        self.assertEqual(foc.context_keys(loaded),
+            [[keys[1], keys[2], keys[0], keys[3]]])
+        metadatas = [SimpleNamespace(source_echoframe_keys=[b'e%d' % i])
+            for i in range(len(keys))]
+        unpack = lambda key: {'phraser_key': keys[int(key[1:])]}
+        with mock.patch.object(nc, 'unpack_echoframe_key', unpack):
+            excluded = nc._excluded_rows(metadatas, foc.context_keys(loaded))
+        self.assertEqual(excluded.tolist(), [[1, 2, 0, 3]])
 
     def test_build_adjacency_uses_stream_neighbours_and_gaps(self):
         stream = [SimpleNamespace(key=k, label=k, start=s, end=e,

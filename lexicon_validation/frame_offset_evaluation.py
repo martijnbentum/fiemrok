@@ -176,7 +176,8 @@ def evaluate_cross_selection(model, layer, pooling, output_path=None,
     retrieval on a CUDA GPU.
     '''
     from .embeddings import MODELS
-    from .frame_offset_curves import WORD_SLOTS, load_adjacency
+    from . import frame_offset_curves as foc
+    from .frame_offset_curves import load_adjacency
     from .neighbour_computation import write_cross_frame_offsets
     from .neighbour_helper import fingerprint
     from .token_features import load_selected_items
@@ -189,8 +190,7 @@ def evaluate_cross_selection(model, layer, pooling, output_path=None,
     keys, items = load_selected_items('cross_boundary', workspace=workspace)
     adjacency = load_adjacency('cross_boundary', workspace=workspace,
         selection_fingerprint=fingerprint(keys))
-    context_keys = np.stack([adjacency[f'{slot}_key'] for slot in WORD_SLOTS],
-        axis=1)
+    context_keys = foc.context_keys(adjacency)
     target_labels = np.stack([adjacency['a_label'], adjacency['b_label']],
         axis=1)
     loaded_model = load_model(MODELS[model][0], gpu=gpu)

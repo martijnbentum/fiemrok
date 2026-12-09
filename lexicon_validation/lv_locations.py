@@ -29,12 +29,16 @@ def phraser_store_path(components=default_components,
 
 
 def load_phraser_store(components=default_components,
-    language=default_language, workspace=workspace):
-    '''Return the shared local Phraser material store; it must exist.'''
+    language=default_language, workspace=workspace, read_only=False):
+    '''Return the shared local Phraser material store; it must exist.
+    read_only: open without locking or writes, for steps after sampling
+    that may run on several hosts; ignored when this process already has
+    the store open (phraser keeps one Store per path)
+    '''
     path = phraser_store_path(components, language, workspace)
     if not path.is_dir():
         raise FileNotFoundError(f'build the local Phraser store first: {path}')
-    return phraser.Store(path)
+    return phraser.Store(path, read_only=read_only)
 
 
 def load_echoframe_store(model, condition, materials_path=None,

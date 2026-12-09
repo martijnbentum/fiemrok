@@ -178,7 +178,9 @@ def build_marker_adjacency(items, stream_words=None):
     a and b are the marker's first and second word; prev precedes a and
     next follows b in the speaker's stream. Per slot the table holds label,
     Phraser key, start and end (ms); missing words have an empty label and
-    key. prev_gap and next_gap are measured from a and b.
+    key. prev_gap and next_gap are measured from a and b. Keys are stored
+    as uint8 rows with a length per row (a NumPy byte string would drop
+    trailing zero bytes); read them with slot_keys or context_keys.
     '''
     if stream_words is None: stream_words = _speaker_words()
     n_items = len(items)
@@ -207,7 +209,9 @@ def build_marker_adjacency(items, stream_words=None):
             adjacency[f'{slot}_end'][index] = word.end
     for slot in WORD_SLOTS:
         adjacency[f'{slot}_label'] = adjacency[f'{slot}_label'].astype(str)
-        adjacency[f'{slot}_key'] = adjacency[f'{slot}_key'].astype(bytes)
+        keys, lengths = _key_rows(adjacency[f'{slot}_key'])
+        adjacency[f'{slot}_key'] = keys
+        adjacency[f'{slot}_key_length'] = lengths
     adjacency['prev_gap'] = adjacency['a_start'] - adjacency['prev_end']
     adjacency['next_gap'] = adjacency['next_start'] - adjacency['b_end']
     return adjacency
@@ -301,6 +305,29 @@ def _interpolate_token(curves, arrays, values, row, token, adjacent):
 
 def _interpolate(grid, x, y):
     return np.interp(grid, x, y, left=np.nan, right=np.nan)
+
+
+def _key_rows(keys):
+    '''Return keys as a zero-padded uint8 matrix and their lengths.'''
+    width = max((len(key) for key in keys), default=0)
+    rows = np.zeros((len(keys), width), dtype=np.uint8)
+    lengths = np.zeros(len(keys), dtype=np.int16)
+    for index, key in enumerate(keys):
+        rows[index, :len(key)] = np.frombuffer(key, dtype=np.uint8)
+        lengths[index] = len(key)
+    return rows, lengths
+
+
+def slot_keys(adjacency, slot):
+    '''Return one slot's Phraser keys as bytes; b'' for a missing word.'''
+    rows, lengths = adjacency[f'{slot}_key'], adjacency[f'{slot}_key_length']
+    return [bytes(row[:length]) for row, length in zip(rows, lengths)]
+
+
+def context_keys(adjacency):
+    '''Return per marker the keys of its a, b, prev and next words.'''
+    columns = [slot_keys(adjacency, slot) for slot in WORD_SLOTS]
+    return [list(keys) for keys in zip(*columns)]
 
 
 def _speaker_words():
