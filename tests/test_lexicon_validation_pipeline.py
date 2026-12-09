@@ -129,8 +129,9 @@ class PipelineTests(unittest.TestCase):
 
         def inference(filenames, **kwargs):
             base = np.arange(200 * 8, dtype=np.float32).reshape(1, 200, 8)
-            return iter(SimpleNamespace(hidden_states=[base + layer + i * 10
-                for layer in range(13)]) for i, _ in enumerate(filenames))
+            return iter((i, SimpleNamespace(hidden_states=[base + layer
+                + i * 10 for layer in range(13)]))
+                for i, _ in enumerate(filenames))
 
         with (mock.patch.object(embeddings.model_paths,
             'get_pretrained_model', return_value=Path('/unused/checkpoint')),

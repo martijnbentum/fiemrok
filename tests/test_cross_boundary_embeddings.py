@@ -109,7 +109,7 @@ class CrossBoundaryEmbeddingTests(unittest.TestCase):
                     return_value=object()) as load_model,
                     mock.patch.object(batch_segment_features.to_vector,
                     'iter_filename_batch_to_vector',
-                    return_value=iter(self.outputs()))):
+                    return_value=iter(enumerate(self.outputs())))):
                     store = compute(self.markers, condition='cross_boundary',
                         workspace=workspace, verbose=False)
                 self.addCleanup(store.close)
@@ -132,8 +132,8 @@ class CrossBoundaryEmbeddingTests(unittest.TestCase):
                 with (mock.patch.object(echoframe.Store, 'load_model',
                     return_value=object()) as load_model,
                     mock.patch.object(batch_segment_features.to_vector,
-                    'iter_filename_batch_to_vector', return_value=iter(outputs))
-                    as inference):
+                    'iter_filename_batch_to_vector',
+                    return_value=iter(enumerate(outputs))) as inference):
                     store = compute(self.markers, condition='cross_boundary',
                         workspace=self.root, verbose=False, gpu=True,
                         batch_size=2)
@@ -179,7 +179,7 @@ class CrossBoundaryEmbeddingTests(unittest.TestCase):
         with (mock.patch.object(store, 'load_model', return_value=object()),
             mock.patch.object(batch_segment_features.to_vector,
             'iter_filename_batch_to_vector', side_effect=lambda *a, **k:
-                iter(self.outputs())) as inference):
+                iter(enumerate(self.outputs()))) as inference):
             cross_embeddings.compute_embeddings(store, self.markers,
                 condition='cross_boundary', layers=(3,), verbose=False)
             cross_embeddings.compute_embeddings(store, self.markers,
@@ -213,7 +213,7 @@ class CrossBoundaryEmbeddingTests(unittest.TestCase):
         with (mock.patch.object(echoframe.Store, 'load_model',
             return_value=object()), mock.patch.object(
             batch_segment_features.to_vector, 'iter_filename_batch_to_vector',
-            return_value=iter(self.outputs())) as inference):
+            return_value=iter(enumerate(self.outputs()))) as inference):
             store = cross_embeddings.compute_embeddings_for_wv2(words,
                 workspace=self.root, layers=(6,), verbose=False)
         self.addCleanup(store.close)
