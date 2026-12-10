@@ -311,3 +311,30 @@ query's are cross-boundary tokens, and 18% of a cross-boundary query's are
 words. The retrieval effect is much larger than the similarity effect
 because retrieval is a ranking: a consistent similarity gain moves
 same-type tokens above many competitors.
+
+Homophone control: a neighbour that is a homophone of the query (another
+label with the same most common phone string) counts as wrong in the main
+model, which works against words. `is_word`, cross-speaker, with homophone
+neighbours skipped (the next neighbour counts) or counted as correct:
+
+| | mean pooling | center pooling |
+|---|---|---|
+| own index, skipped | +0.135 [0.127, 0.143] | +0.161 [0.153, 0.168] |
+| own index, correct | +0.139 [0.131, 0.146] | +0.166 [0.159, 0.173] |
+| joint index, skipped | +0.124 [0.116, 0.132] | +0.150 [0.143, 0.157] |
+| joint index, correct | +0.129 [0.120, 0.136] | +0.155 [0.148, 0.162] |
+
+The main model is therefore slightly conservative. Skipping is the fairer
+version, since counting homophones as correct gives those words more
+possible hits. The 184 words with a homophone have low precision mainly
+because of their homophones:
+
+| mean precision@10, own index | mean pooling | center pooling |
+|---|---|---|
+| homophones wrong | 0.50 | 0.36 |
+| homophones skipped | 0.68 | 0.48 |
+| homophones correct | 0.77 | 0.60 |
+| all other words | 0.73 | 0.50 |
+
+Script and output are in `maintenance/homophone_control_20261210/` on the
+server, not in the pipeline.
