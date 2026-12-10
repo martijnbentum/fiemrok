@@ -1,6 +1,6 @@
 # Word effect over HuBERT training checkpoints
 
-> **Status: plan, not implemented.** Tags: *(checked)* = verified against
+> **Status: implemented, not yet run.** Tags: *(checked)* = verified against
 > code or the remote workspace; *(inferred)* = expected, not verified.
 
 ## Goal
@@ -141,13 +141,22 @@ does, raising when not exactly one directory matches. Callers
 - `training_curves_dir(model, workspace)` →
   `W/checkpoints/{model}/over_training/`.
 
-### `lexicon_validation/checkpoint_vectors.py` (new)
+### `lexicon_validation/checkpoints/` (new)
+
+Everything that only this analysis uses: `vectors.py`, `models.py`,
+`consistency.py`, `curves.py` and `steps.py`. The package imports from the
+main modules; they never import from it.
+
+### `checkpoints/vectors.py`, `models.py` and `consistency.py` (new)
+
+`models.py` holds `type_resamples`, `prepare`, `pair_cosines` and
+`fit_checkpoint`; `consistency.py` holds `check_consistency`; the rest is
+in `vectors.py`.
 
 - `CHECKPOINT_STEPS`: the 54 steps, copied from
   `decomposition.experiment.CHECKPOINT_STEPS` (fiemrok does not import
   decomposition).
-- `MODEL_NAMES = {'hubert': 'huibert_nl1_checkpoint-{step}'}`,
-  `ARCHITECTURES = {'hubert': 'hubert'}` (w2v added later).
+- `ARCHITECTURES = {'hubert': 'hubert'}` (w2v added later).
 - `pool_frames(output, segment, layer=9, collar=2000)`: `indices =
   get_selected_frame_indices(output, segment, collar, (layer,))`;
   `frames = output.hidden_states[layer][0, indices, :]`; returns `mean` =
@@ -170,13 +179,13 @@ does, raising when not exactly one directory matches. Callers
   `{'mean': (n, 768), 'center': (n, 768)}` float32 raw pooled vectors.
   Test: a stub iterator yields pairs out of order; each row must hold its
   own item's pooled frames.
-- `save_vectors(vectors, condition, pooling, svs_dir, reference_json)`:
+- `save_vectors(vectors, name, svs_dir, reference_dir)`:
   creates `svs_dir` (`mkdir(parents=True, exist_ok=True)`), then
   writes `{svs_dir}/hubert_{c}_4646_9_{p}.npy` as **float32,
   L2-normalised** (normalised in float64, then cast) and
   `hubert_{c}_4646_9_{p}_norms.npy` (float32 norms of the raw pooled
   rows; raw vectors are recoverable up to float32 rounding). Metadata:
-  `VectorMetadatas.load_json(reference_json)` gives the 200 000 items;
+  `VectorMetadatas.load_json(reference_dir / f'{name}.json')` gives the 200 000 items;
   a **new** `VectorMetadatas(loaded.metadatas, name, str(svs_dir))` is
   built (the path is fixed at construction, so changing `directory` on
   the loaded object would keep the reference path) and saved with
@@ -185,7 +194,8 @@ does, raising when not exactly one directory matches. Callers
   `write_neighbours` require. The `.npy` files are written with
   `np.save` to an open handle of a temporary file `.{name}.{random}`
   (a handle, so numpy adds no `.npy` suffix) and renamed.
-- `export_neighbours(condition, pooling, results, workspace, gpu=True)`:
+- `export_neighbours(model, condition, pooling, results, workspace,
+  gpu=True)`:
   `index = svs.VectorIndex.load(str(svs_dir), name)` (normalises again,
   float64; metadata directory = the checkpoint `svs_data/`), then
   `neighbour_computation.write_neighbours(index, filename, mapping_path,
@@ -206,7 +216,7 @@ does, raising when not exactly one directory matches. Callers
   workspace)` → `pool_vectors` → `save_vectors` for both poolings; then
   the four `export_neighbours` calls. The extraction child process has
   exited before `GpuScorer` loads the candidates.
-- `type_resamples(n_types, n_bootstrap=200, seed=0)`: draws exactly as
+- `type_resamples(n_types, n_bootstrap, seed=0)`: draws exactly as
   `word_effect._resample_weights` does now: one `default_rng(seed)`; per
   bootstrap, per dataset in `CONDITIONS` order,
   `generator.integers(n_types[c], size=n_types[c])`. Type ids are the
@@ -235,7 +245,7 @@ does, raising when not exactly one directory matches. Callers
   keep_samples=True)` and `precision_model.run_precision_model('hubert',
   9, p, workspace=W, results=dir, resamples=R, keep_samples=True)`, with
   `R` loaded from `type_resamples.npz`.
-- `check_consistency(workspace)`: see Consistency check.
+- `check_consistency(model, workspace)`: see Consistency check.
 - `prepare(model, workspace)`: see Step graph.
 
 ### `word_effect.py` (changes)
@@ -296,13 +306,13 @@ does, raising when not exactly one directory matches. Callers
   format parity and is not analysed over training.
 - Precision is a rank measure, so it is not rescaled.
 
-### `lexicon_validation/training_curves.py` (new)
+### `checkpoints/curves.py` (new)
 
-`collect(model, workspace)`, `smoothing_lambda(x, y)`,
+`collect(model, pooling, workspace)`, `smoothing_lambda(x, y)`,
 `analysis_a(...)`, `analysis_d(...)`, `plot_curves(...)`, `run(model,
 workspace)`; see Analyses.
 
-### `lexicon_validation/checkpoint_steps.py` (new)
+### `checkpoints/steps.py` (new)
 
 `build_steps()` for `run_pipeline` (see Step graph), using the `Step`
 class and helpers (`check_loadable`, `check_hdf5`, `selected_keys`,
@@ -315,7 +325,7 @@ class and helpers (`check_loadable`, `check_hdf5`, `selected_keys`,
   step declares the material store and both selections as outputs that
   are deleted before it runs, so the checkpoint run must always be
   initialised with `--steps
-  lexicon_validation.checkpoint_steps:build_steps`.
+  lexicon_validation.checkpoints.steps:build_steps`.
 - `PACKAGES` adds `to-vector`, `speech-vector-search`, `torch`,
   `transformers` (recorded in `run.json`).
 
@@ -350,7 +360,7 @@ Run folder `maintenance/run_checkpoints_{date}`, created with
 W=/vol/mlusers/mbentum/fiemrok/lexicon_validation
 python -m lexicon_validation.run_pipeline init RUN_DIR \
     --store "$W/cgn_abefghijklno_nl" \
-    --steps lexicon_validation.checkpoint_steps:build_steps
+    --steps lexicon_validation.checkpoints.steps:build_steps
 ```
 
 `--store` is the material store: it has no manifest, so `run.json`
@@ -362,17 +372,19 @@ step order. `S` below is every step of `CHECKPOINT_STEPS` except
 
 | id | call | needs | writes | resource |
 |---|---|---|---|---|
-| `prepare:hubert` | `checkpoint_vectors.prepare('hubert', W)`: checks the inputs exist, the selections give 4 646 types × 31 and the pairs files load; writes the resamples | - | `type_resamples.npz` | light |
+| `prepare:hubert` | `checkpoints.models.prepare('hubert', W)`: checks the inputs exist, the selections give 4 646 types × 31 and the pairs files load; writes the resamples | - | `type_resamples.npz` | light |
 | `vectors:hubert:200000` | `build_checkpoint('hubert', 200000, W)` | `prepare:hubert` | 12 vector files, 4 neighbour files | gpu |
 | `models:hubert:200000` | `fit_checkpoint('hubert', 200000, W)` | `vectors:hubert:200000` | `pair_cosines.npz`, 8 word-effect JSON, 2 precision JSON | heavy |
-| `consistency:hubert` | `check_consistency(W)` | `models:hubert:200000` | `consistency_200000.json`; raises outside tolerance | light |
+| `consistency:hubert` | `check_consistency('hubert', W)` | `models:hubert:200000` | `consistency_200000.json`; raises outside tolerance | light |
 | `vectors:hubert:{s:06d}`, s in S (53) | `build_checkpoint('hubert', s, W)` | `consistency:hubert` | as above | gpu |
 | `models:hubert:{s:06d}`, s in S (53) | `fit_checkpoint('hubert', s, W)` | `vectors:hubert:{s:06d}` | as above | heavy |
-| `curves:hubert` | `training_curves.run('hubert', W)` | `models:hubert:{s:06d}` for all 54 steps | `over_training/` | light |
+| `curves:hubert` | `checkpoints.curves.run('hubert', W)` | `models:hubert:{s:06d}` for all 54 steps | `over_training/` | light |
 
 `build_steps` writes every `needs` entry as a full id (the driver looks
 them up verbatim). The 53 GPU jobs wait for the consistency check, so a
-pooling error costs one checkpoint, not 120 GPU-hours.
+pooling error costs one checkpoint, not 120 GPU-hours. `reset` keeps completed
+steps, so after a fix that changes the 200 000 vectors or models, start a
+new run folder; its steps replace the earlier outputs.
 
 ## Completion checks
 
@@ -458,8 +470,18 @@ training run, so it says nothing about run-to-run training variation.
   m + w ln 9` (10% and 90% of the change `b`); reported as steps
   `10**x`.
 - Fit by `scipy.optimize.curve_fit` on the 54 point estimates
-  (unweighted), start `a = θ̂_1`, `b = θ̂_200000 − θ̂_1`, `m = median(x)`,
-  `w = 0.5`; bounds `w` in [0.02, 5], `m` in [−1, 6.3].
+  (unweighted); bounds `w` in [0.02, 5], `m` in [−1, 6.3], `a` and `b`
+  free. Each series (point or replicate) is first rescaled to
+  `z = (y − y_1) / (max(y) − min(y))`; the fit and the timing validity
+  rules use `z`; `a`, `b` and the RMSE are then restored to the series'
+  own units, per replicate with that replicate's range. On raw values
+  the optimiser's absolute gradient tolerance can stop it too early. A
+  constant series is not fitted: `b = 0`, no timing.
+- Three starts, all with `a = 0`, `b = z_200000`: `(m, w)` =
+  `(median(x), 0.5)`, `(x.min() + 0.15, 0.1)` and `(x.max() − 0.15, 0.1)`.
+  The converged fit with the smallest RSS is kept; a fit has failed when
+  no start converges. One start misses some abrupt changes in the first
+  steps.
 - Replicates: refit to each of the 200 replicate series; results are
   stored by bootstrap id b, with failed fits as NaN and counted.
 - Identification, applied to the point fit and to every replicate fit:
@@ -472,7 +494,8 @@ training run, so it says nothing about run-to-run training variation.
   pseudo-inverse and stays finite for a constant series); (4) `m` lies
   within `[x.min(), x.max()]` of the observed steps. Invalid replicate
   timings are NaN under their bootstrap id. A series is reported as flat (no timing)
-  when the 95% CI of `b` includes 0, and as timing not identified when
+  when the 95% CI of `b` includes 0, computed on the restored `b` of all
+  converged replicate fits, also those with invalid timing, and as timing not identified when
   its point fit is invalid or more than 10% of the replicate timings are
   invalid. Timing CIs use the valid replicates.
 - Extrapolation: `x10` or `x90` outside `[x.min(), x.max()]` (e.g. an
@@ -486,11 +509,14 @@ training run, so it says nothing about run-to-run training variation.
   the sampled run, not as a difference in emergence): `m(same_type_x_is_word) −
   m(same_type_words)`, `m(same_type_x_is_word) − m(same_type)`, and the
   same for `x10`: does the word advantage emerge after the form gain?
+  Contrasts are differences in log10 steps; `10**` of the contrast and of
+  its CI limits is reported as the ratio of steps.
   Each contrast reports its number of retained paired draws; its CI is
   given only when at least 150 of the 200 draws are retained, otherwise
   it is missing (NaN, as `fm._with_intervals` represents it) and the
   count explains why.
-- Shape: the fit's RMSE is reported next to the A spline's. A logistic
+- Shape: the fit's RMSE is reported next to the A spline's, both against
+  the 54 point estimates. A logistic
   (rising or falling, `b` may be negative) is monotone, so it cannot
   describe a reversal. A reversal is an interior peak or trough of the
   200-point smoothed A curve with a prominence above the 200 000 CI
@@ -601,14 +627,19 @@ No GPU or corpus:
   metadata JSON lands in the checkpoint `svs_data/`, the reference JSON
   is untouched, the result opens as `Result`, `Result.vectors` are the
   saved float32 rows, `Result.features` come from the shared workspace.
-- `checkpoint_steps.build_steps`: 1 + 2 × 54 + 2 steps; every `needs`
+- `checkpoints.steps.build_steps`: 1 + 2 × 54 + 2 steps; every `needs`
   entry is an existing id; every `vectors` except 200 000 needs
   `consistency:hubert`; `curves:hubert` needs all 54 `models` ids.
-- `training_curves`: on a fixed fixture `smoothing_lambda` returns the
+- `checkpoints.curves`: on a fixed fixture `smoothing_lambda` returns the
   grid value with the smallest GCV; the matrix smoother (`H @ y`) equals
-  direct `make_smoothing_spline(x, y, lam=lam)` fits; the logistic fit recovers planted `m`, `w`; a constant series and
+  direct `make_smoothing_spline(x, y, lam=lam)` fits; the logistic fit recovers planted `m`, `w`, also for an abrupt early
+  fall on the 54 steps (`m = 0.05`, `w = 0.05`, `b = −0.1`, which the
+  median start alone does not fit) and a small one (`a = 0.04`,
+  `b = 0.003`, `m = 0.11`, `w = 0.04`: `x10` = 0.022, in range); a
+  constant series and
   a fit held at a bound are rejected by the validity rule; a flat series
-  is marked flat; paired contrasts use the intersection of bootstrap ids.
+  is marked flat, also when the replicates that bring 0 into the CI of `b`
+  have invalid timing, and with replicates of unequal range; paired contrasts use the intersection of bootstrap ids.
 
 ## Batch size
 

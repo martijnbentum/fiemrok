@@ -238,6 +238,31 @@ def adjacency_path(condition, workspace=workspace):
     return Path(workspace) / 'frame_offset_curves' / f'adjacency_{condition}.npz'
 
 
+def checkpoint_root(model, workspace=workspace):
+    '''Return the folder with one model's results over training.'''
+    store_path(model, 'word', 1)
+    return Path(workspace) / 'checkpoints' / model
+
+
+def checkpoint_dir(model, step, workspace=workspace):
+    '''Return one checkpoint's results folder.
+
+    It mirrors the workspace layout for results only, so it can be passed
+    as workspace to the result path functions and as results to the models.
+    '''
+    return checkpoint_root(model, workspace) / f'step_{step:06d}'
+
+
+def resamples_path(model, workspace=workspace):
+    '''Return the type resamples shared by all checkpoints.'''
+    return checkpoint_root(model, workspace) / 'type_resamples.npz'
+
+
+def training_curves_dir(model, workspace=workspace):
+    '''Return the folder with the analyses over training.'''
+    return checkpoint_root(model, workspace) / 'over_training'
+
+
 def figure_path(name, workspace=workspace):
     '''Return a figure path in the validation workspace.'''
     return Path(workspace) / 'figures' / name

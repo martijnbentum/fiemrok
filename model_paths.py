@@ -35,23 +35,23 @@ def get_pretrained_wav2vec2_model_path(checkpoint = 200_000, version= 1):
     version = _handle_version(version)
     checkpoint = _handle_checkpoint(checkpoint, 'wav2vec2')
     cp = wav2vec_nl1_checkpoints if version == 1 else wav2vec_nl2_checkpoints
-    for c in cp:
-        if f'_{checkpoint}' in c.name:
-            m = f'Found checkpoint {checkpoint} for wav2vec2 {version}: \n{c}'
-            print(m)
-            return c
-    print(f'Checkpoint {checkpoint} not found for wav2vec2 version {version}')
-    
+    return _find_checkpoint(cp, checkpoint, f'wav2vec2 {version}')
+
 def get_pretrained_hubert_model_path(checkpoint = 200_000, version=1):
     version = _handle_version(version)
     checkpoint = _handle_checkpoint(checkpoint, 'hubert')
     cp = hubert_nl1_checkpoints if version == 1 else hubert_nl2_checkpoints
-    for c in cp:
-        if f'_{checkpoint}' in c.name:
-            m = f'Found checkpoint {checkpoint} for hubert {version}: \n{c}'
-            print(m)
-            return c
-    print(f'Checkpoint {checkpoint} not found for hubert version {version}')
+    return _find_checkpoint(cp, checkpoint, f'hubert {version}')
+
+def _find_checkpoint(paths, checkpoint, model):
+    '''Return the one checkpoint_<epoch>_<step> path whose step matches.'''
+    matches = [p for p in paths if p.name.split('_')[-1] == str(checkpoint)]
+    if len(matches) != 1:
+        m = f'expected one checkpoint {checkpoint} for {model}, '
+        m += f'found {len(matches)}: {matches}'
+        raise ValueError(m)
+    print(f'Found checkpoint {checkpoint} for {model}: \n{matches[0]}')
+    return matches[0]
 
 def get_pretrained_spidr_model_path(version = 1, checkpoint = '400_000'):
     version = _handle_version(version)

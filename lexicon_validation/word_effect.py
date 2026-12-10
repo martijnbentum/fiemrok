@@ -38,7 +38,8 @@ LENGTH_GROUPS = ((2, 3), (4, 5), (6, 7), (8, np.inf))
 
 
 def run_word_effect_model(model='hubert', layer=9, pooling='mean',
-    n_bootstrap=200, seed=0, checks=(), workspace=lv_locations.workspace):
+    n_bootstrap=200, seed=0, checks=(), workspace=lv_locations.workspace,
+    results=None, resamples=None, keep_samples=False):
     '''Fit the joint word-effect model for one model, layer and pooling.
 
     model:        hubert or w2v
@@ -47,29 +48,35 @@ def run_word_effect_model(model='hubert', layer=9, pooling='mean',
     n_bootstrap:  type resamples per dataset for confidence intervals
     seed:         bootstrap seed; pair samples are loaded as saved
     checks:       names from CHECKS to fit as well, see check_design
-    workspace:    validation workspace; output goes to factor_models/
+    workspace:    validation workspace with the pair samples and features
+    results:      folder with the neighbour results, also used for the
+                  output in factor_models/; defaults to workspace
+    resamples:    saved type resamples, see fit_word_effect
+    keep_samples: also save the bootstrap estimates of every term
     Returns the summary dict, also saved as JSON; checks are saved with
     their name appended.
     '''
     unknown = set(checks) - set(CHECKS)
     if unknown: raise ValueError(f'unknown checks: {sorted(unknown)}')
-    parts = [load_dataset_pairs(condition, model, layer, pooling, workspace)
-        for condition in CONDITIONS]
+    if results is None: results = workspace
+    parts = [load_dataset_pairs(condition, model, layer, pooling, workspace,
+        results) for condition in CONDITIONS]
     design, centre = joint_design(parts)
     weights = length_weights(design)
     similarity = np.concatenate([part['similarity'] for part in parts])
+    random_sd = random_pair_sd(parts)
     groups = _type_groups(parts)
     pairs = {part['condition']: _stratum_counts(part) for part in parts}
     summaries = {}
     for check in (None,) + tuple(checks):
         fitted = check_design(design, parts, centre, check)
         summary = fit_word_effect(fitted, similarity, groups, n_bootstrap,
-            seed, weights)
+            seed, weights, resamples, keep_samples)
         summary.update(model=model, layer=layer, pooling=pooling, seed=seed,
             n_bootstrap=n_bootstrap, distance_centre=centre, pairs=pairs,
-            check=check, length_weights=weights)
+            check=check, length_weights=weights, random_sd=random_sd)
         path = lv_locations.word_effect_path(model, layer, pooling,
-            workspace, check)
+            results, check)
         fm._save_text(path, json.dumps(summary, indent=1))
         summaries[check] = summary
     return summaries[None] if not checks else summaries
@@ -121,11 +128,25 @@ def length_weights(design):
     return [float(count / sum(counts)) for count in counts]
 
 
+def random_pair_sd(parts):
+    '''Return the SD of the similarity of random different-type pairs.
+
+    Coefficients and their samples divided by it are in SD units.
+    '''
+    stratum = fm.STRATA.index('different_word')
+    return float(np.concatenate([part['similarity'][part['stratum']
+        == stratum] for part in parts]).std())
+
+
 def load_dataset_pairs(condition, model, layer, pooling,
-    workspace=lv_locations.workspace):
-    '''Return one dataset's features, kept pairs and their similarities.'''
+    workspace=lv_locations.workspace, results=None):
+    '''Return one dataset's features, kept pairs and their similarities.
+
+    results: folder with the neighbour results; defaults to workspace
+    '''
+    if results is None: results = workspace
     filename = lv_locations.neighbour_results_path(model, condition, layer,
-        pooling, workspace)
+        pooling, results)
     with Result(filename) as result:
         features = dict(result.features)
         pairs = fm.load_pairs(condition, features, workspace=workspace)
@@ -210,7 +231,7 @@ def _type_groups(parts):
 
 
 def fit_word_effect(design, similarity, groups, n_bootstrap=200, seed=0,
-    weights=None):
+    weights=None, resamples=None, keep_samples=False):
     '''Fit the joint model with confidence intervals from type resamples.
 
     design:      columns keyed by term name, see joint_design
@@ -218,6 +239,9 @@ def fit_word_effect(design, similarity, groups, n_bootstrap=200, seed=0,
     groups:      per dataset a (row mask, query type per masked row) pair;
                  types are resampled within each dataset
     weights:     length-group weights for the overall same-type terms
+    resamples:   optional drawn type ids per dataset, one row per bootstrap;
+                 drawn from seed when not given
+    keep_samples: add the bootstrap estimates per term as samples
     Coefficients are in cosine units; other_type_distance is per unit of
     normalised distance. Derived values are added, see _with_derived.
     '''
@@ -226,17 +250,33 @@ def fit_word_effect(design, similarity, groups, n_bootstrap=200, seed=0,
         [design[name] for name in names])
     names = ['intercept'] + names
     coefficients, r2 = fm.fit_ols(X, similarity, np.ones(len(similarity)))
-    generator = np.random.default_rng(seed)
-    samples = []
-    for _ in range(n_bootstrap):
-        resample = _resample_weights(groups, len(similarity), generator)
-        samples.append(fm.fit_ols(X, similarity, resample)[0])
+    samples = [fm.fit_ols(X, similarity, resample)[0]
+        for resample in bootstrap_weights(groups, len(similarity),
+        n_bootstrap, seed, resamples)]
     estimates = _with_derived(names, coefficients, weights)
     samples = [_with_derived(names, sample, weights) for sample in samples]
     labels = list(estimates)
-    return dict(r2=float(r2), n=len(similarity),
+    summary = dict(r2=float(r2), n=len(similarity),
         coefficients=fm._with_intervals(labels, list(estimates.values()),
         [list(sample.values()) for sample in samples]))
+    if keep_samples:
+        summary['samples'] = {label: [sample[label] for sample in samples]
+            for label in labels}
+    return summary
+
+
+def bootstrap_weights(groups, n_rows, n_bootstrap, seed, resamples=None):
+    '''Yield row weights per bootstrap, from saved resamples or the seed.'''
+    generator = np.random.default_rng(seed)
+    for b in range(n_bootstrap):
+        if resamples is None:
+            yield _resample_weights(groups, n_rows, generator)
+            continue
+        weights = np.zeros(n_rows)
+        for (mask, types), ids in zip(groups, resamples, strict=True):
+            counts = np.bincount(ids[b], minlength=ids.shape[1])
+            weights[mask] = counts[types]
+        yield weights
 
 
 def _resample_weights(groups, n_rows, generator):

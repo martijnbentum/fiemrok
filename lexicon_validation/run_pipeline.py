@@ -29,19 +29,21 @@ DEFAULTS = dict(poll_seconds=30, heartbeat_seconds=60, stale_seconds=600,
     commit_margin_gb=0)
 RESERVE_GB = dict(one_thread=8, light=8, heavy=60, joint=40)
 THREADS = dict(one_thread=1, light=4, heavy=8, joint=8, exclusive=1, gpu=4)
-PACKAGES = ('phraser', 'echoframe', 'dutch-text-clean', 'syllabifier')
+PACKAGES = ('phraser', 'echoframe', 'dutch-text-clean', 'syllabifier',
+    'to-vector', 'speech-vector-search', 'torch', 'transformers')
+DEFAULT_STEPS = 'lexicon_validation.pipeline_steps:build_steps'
 FOLDERS = ('status', 'logs', 'queue', 'held', 'dispatch')
 
 
 # run folder
 
-def init(run_dir, store, workspace=None, steps='lexicon_validation.'
-    'pipeline_steps:build_steps', **settings):
+def init(run_dir, store, workspace=None, steps=DEFAULT_STEPS, **settings):
     '''Create the run folder and run.json for one store release.
     run_dir:    new run folder
     store:      store release directory (with a sibling .manifest.json)
     workspace:  validation workspace; default lv_locations.workspace
-    steps:      module:function returning the steps (tests use fakes)
+    steps:      module:function returning the steps, e.g.
+                lexicon_validation.checkpoints.steps:build_steps
     settings:   overrides of DEFAULTS
     '''
     run_dir, store = Path(run_dir), Path(store).resolve()
@@ -491,10 +493,11 @@ def main(argv=None):
     parser.add_argument('step_id', nargs='?')
     parser.add_argument('--store')
     parser.add_argument('--workspace')
+    parser.add_argument('--steps', default=DEFAULT_STEPS)
     arguments = parser.parse_args(argv)
     run_dir = arguments.run_dir
     if arguments.command == 'init':
-        init(run_dir, arguments.store, arguments.workspace)
+        init(run_dir, arguments.store, arguments.workspace, arguments.steps)
         print(status_table(run_dir))
         return 0
     if arguments.command == 'drive': return Driver(run_dir).drive()
