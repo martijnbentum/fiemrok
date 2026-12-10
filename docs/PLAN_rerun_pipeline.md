@@ -21,7 +21,7 @@ below holds control state only (status, logs, queue), not results.
 The rerun uses the default workspace `lexicon_validation/` (empty). The
 2026-12-04 run's results (model summaries, figures, frequencies, token
 features, selections, reports and logs; 183 MB) are archived in
-`lexicon_validation_awd_20261204/`; its embeddings, indexes, neighbours,
+`archive/awd_20261204/`; its embeddings, indexes, neighbours,
 frame offsets and material store are deleted.
 
 ## Code changes before the run
