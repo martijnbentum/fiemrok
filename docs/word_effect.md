@@ -1,7 +1,9 @@
 # Word identity and the word effect
 
 This note defines what the lexicon validation measures as a word effect and
-how it is estimated. It belongs to `lexicon_validation` only.
+how it is estimated. It belongs to `lexicon_validation` only. A plain
+guide to reading the models and results is in
+[word_effect_reading_guide.md](word_effect_reading_guide.md).
 
 ## Word identity
 
@@ -17,7 +19,7 @@ included. The orthographic label is a proxy for the lexical entry:
 - Homographs are negligible. Labels with clearly different phone strings
   turned out to be pronunciation variants (voicing, schwa or -n deletion,
   reduction, assimilation).
-- Homophones cover about 6% of the word types (361 of 5,675 labels share
+- Homophones cover about 4% of the word types (184 of 4,646 labels share
   their most common phone string with another label), mostly spelling-only
   differences (*word/wordt*, *bedoeld/bedoelt*) and inflections merged by
   n-deletion (*alle/allen*, *bijdrage/bijdragen*). The most common phone
@@ -48,6 +50,7 @@ similarity ~ is_word
            + same_type
            + same_type × is_word                        # word effect
            + same_type × same_speaker
+           + same_type × same_speaker × is_word
            + same_speaker + same_recording
            + same_component + same_gender               # speaker and channel
            + shared_previous_word + shared_next_word    # context
@@ -61,10 +64,17 @@ similarity ~ is_word
 | `same_type` | gain for the same phone string (cross-boundary), across speakers |
 | `same_type × is_word` | **the word effect**: extra gain when the string is a word |
 | `same_type × same_speaker` | extra gain when a same-type pair also shares the speaker |
+| `same_type × same_speaker × is_word` | how that speaker gain differs for words |
 | speaker and channel | nuisance, one slope for both datasets |
 | context | shared word just before or after the item; for cross-boundary items the words outside its two constituent words |
 | `cb_same_left_word`, `cb_same_right_word` | gain when two cross-boundary tokens share a constituent word: the word effect inside the control |
 | `other_type_distance` | phonetic distance of a different-type pair, 0 for same-type pairs |
+
+`same_type` and `same_type × is_word` are fitted per phone-count group of
+the query (2-3, 4-5, 6-7, 8+ phones), because the same-type gain depends on
+length. The overall values are averages over the groups, weighted by the
+pooled share of same-type pairs per group (0.093, 0.302, 0.310, 0.295), so
+both datasets are compared at the same length mix.
 
 `other_type_distance` is the phone Levenshtein distance divided by the
 longer item's phone count, centred on the mean of random different-type
@@ -73,10 +83,9 @@ the baseline a typical unrelated item, so oversampled near neighbours do not
 shift it. Same-type pairs are not adjusted, so pronunciation variants count
 against words, as the definition requires. The scale is linear: similarity
 falls roughly linearly with normalised distance (random pairs from about
-0.63 near 0.2 to 0.43 near 1.0, mean pooling). Normalising by length also
-removes the datasets' difference in how close unrelated items are: random
-pairs average 0.900 (words) and 0.907 (cross-boundary), against 6.4 and 5.8
-raw phones.
+0.63 near 0.2 to 0.42 near 1.0, mean pooling). Unrelated items are about
+equally distant in both datasets: random pairs average 0.888 (words) and
+0.897 (cross-boundary), or 6.5 raw phones in both.
 
 The model is implemented in `lexicon_validation/word_effect.py`
 (`run_word_effect_model`); summaries are saved as
@@ -99,13 +108,12 @@ slope for both datasets.
 
 - Every term with its own slope per dataset (`× is_word`); a shift of the
   word effect beyond its confidence interval is reported.
-- `same_type × same_speaker × is_word`.
 - Phone distance for all pairs, which estimates the word effect at
   identical phones; the difference with the main model is the cost of
   pronunciation variation.
 - Boundary covariates (see below).
 - Center pooling.
-- The word effect by phone count.
+- One same-type and word-effect term for all lengths.
 
 The main model has no frequency terms. Recurrence as a unit may be the
 mechanism behind the effect, so frequency is treated as a mediator: a
@@ -132,37 +140,68 @@ for both datasets), unit frequency and their interactions with
 
 ## Results so far
 
+Run of 2026-12-09 on the CGN AWD store release 2026-12-08: 4,646 word types
+and 4,646 cross-boundary types, 31 tokens each (144,026 tokens per
+dataset). The Checks and Retrieval sections report the same run.
+
 Joint model, HuBERT layer 9 (cosine units, 95% type-bootstrap CI):
 
 | term | mean pooling | center pooling |
 |---|---|---|
-| `same_type` (cross-boundary, no shared word) | +0.204 [0.201, 0.206] | +0.251 [0.246, 0.255] |
-| `same_type_x_is_word` (**word effect**) | +0.043 [0.039, 0.046] | +0.037 [0.032, 0.043] |
-| same-type gain for words | +0.246 | +0.288 |
-| `same_type_x_same_speaker` | +0.062 | +0.089 |
-| `cb_same_left_word` | +0.038 | +0.035 |
-| `cb_same_right_word` | +0.056 | +0.033 |
-| `other_type_distance` (per unit) | -0.208 | -0.120 |
-| R2 | 0.70 | 0.45 |
+| `same_type` (cross-boundary, no shared word) | +0.238 [0.236, 0.241] | +0.286 [0.282, 0.291] |
+| `same_type_x_is_word` (**word effect**) | +0.043 [0.041, 0.046] | +0.080 [0.073, 0.085] |
+| same-type gain for words | +0.282 | +0.366 |
+| word effect, same speaker | +0.030 [0.026, 0.033] | +0.053 [0.043, 0.062] |
+| `same_type_x_same_speaker` | +0.063 | +0.103 |
+| `same_type_x_same_speaker_x_is_word` | -0.014 | -0.027 |
+| R2 | 0.78 | 0.54 |
 
-Homophone contrast (same contrast framework, not part of the model): with a
-homophone term and stratum added, homophones reach about 70% (mean pooling)
-and 90% (center pooling) of the same-type gain for words; the word effect
-is the same with or without them (+0.043 and +0.037).
+Per phone-count group:
 
-Earlier per-dataset models:
+| phones | `same_type`, mean | word effect, mean | `same_type`, center | word effect, center |
+|---|---|---|---|---|
+| 2-3 | +0.138 | +0.048 [0.038, 0.058] | +0.245 | +0.109 [0.095, 0.121] |
+| 4-5 | +0.208 | +0.050 [0.045, 0.053] | +0.282 | +0.083 [0.074, 0.091] |
+| 6-7 | +0.256 | +0.038 [0.034, 0.042] | +0.301 | +0.084 [0.075, 0.094] |
+| 8+ | +0.282 | +0.041 [0.037, 0.045] | +0.289 | +0.062 [0.050, 0.073] |
 
+The word effect is positive in every length group. Under mean pooling it
+varies little with length (0.038 to 0.050), while the same-type gain rises
+with length. Under center pooling it is largest for short items. The
+speaker boost for same-type pairs is smaller for words, so the word effect
+is smaller for same-speaker pairs, but still positive.
+
+Acoustic baseline: the same model on MFCC-DTW similarity. To compare
+measures, each is divided by its standard deviation over random
+different-type pairs:
+
+| word effect (SD units) | different speakers | same speaker |
+|---|---|---|
+| HuBERT layer 9, mean pooling | +0.52 [0.49, 0.55] | +0.35 [0.31, 0.39] |
+| HuBERT layer 9, center pooling | +0.82 [0.76, 0.88] | +0.55 [0.45, 0.64] |
+| MFCC-DTW | +0.09 [0.06, 0.12] | -0.15 [-0.20, -0.10] |
+
+Per-dataset models (each dataset fitted on its own, with the terms of
+`factor_models.py`):
 
 | | words, mean | words, center | cb, mean | cb, center |
 |---|---|---|---|---|
-| same type | +0.192 | +0.213 | +0.135 | +0.142 |
-| homophone | +0.173 | +0.192 | n/a | n/a |
+| same type | +0.223 | +0.249 | +0.171 | +0.175 |
+| homophone | +0.230 | +0.261 | n/a | n/a |
 
-Homophones get about 90% of the same-word effect, so the word effect is
-mainly a form effect. Same-word pairs with identical phones remain about
-0.10 (mean) and 0.06 (center pooling) more similar than homophone pairs,
-a smaller label-specific part (possibly residual acoustic traces of deleted
-segments, or different morphosyntactic contexts).
+In these models homophones gain as much as tokens of the same word, so the
+same-type gain for words is mainly a form effect. Compared directly, for
+pairs with identical phones and different speakers, same-word pairs are
+more similar than homophone pairs by 0.039 [0.029, 0.049] under mean
+pooling and by 0.006 [-0.004, 0.018] under center pooling. The
+mean-pooling difference is a small label-specific part (possibly residual
+acoustic traces of deleted segments, or different morphosyntactic
+contexts).
+
+Homophone term in the joint model (earlier selection and model version,
+not refitted): with a homophone term and stratum added, homophones reach
+about 70% (mean pooling) and 90% (center pooling) of the same-type gain for
+words, and the word effect is the same with or without them.
 
 ## Decisions
 
@@ -182,13 +221,13 @@ segments, or different morphosyntactic contexts).
 - Mean pooling is the main analysis; center pooling is a check, since a
   cross-boundary item's centre frame can sit on the word boundary.
 - Cross-boundary strings identical to a word form are an edge case and get
-  no model term: 49 cross-boundary types (0.9%) equal a sampled word type's
-  most common form, 100 (1.9%) equal some sampled word token, and 261
-  (4.8%) occur as a whole word somewhere in the store. They are mostly 2-3
-  phones (*maar*, *naam*, *kop*, *moe*).
+  no model term: 19 cross-boundary types (0.4%) equal a sampled word type's
+  most common form, 28 (0.6%) equal some sampled word token, and 163
+  (3.5%) occur as a whole word somewhere in the store. They are mostly 2-3
+  phones (*kop*, *taal*, *kan*, *rijk*).
 - Short cross-boundary strings often occur inside words
-  (`frequencies/cross_boundary_string_counts.pkl`): 66% of the occurrences
-  of 2-phone and 48% of 3-phone types lie within one word. For short items
+  (`frequencies/cross_boundary_string_counts.pkl`): 64% of the occurrences
+  of 2-phone and 42% of 3-phone types lie within one word. For short items
   the control is therefore partly a familiar word part, which makes the word
   effect conservative there. This is not modelled; a check reports the word
   effect by phone count.
@@ -196,25 +235,29 @@ segments, or different morphosyntactic contexts).
 ## Checks
 
 `run_word_effect_model(checks=CHECKS)` fits robustness variants of the
-similarity model. Word effect (`same_type_x_is_word`), HuBERT layer 9:
+similarity model. Word effect (`same_type_x_is_word`, weighted over length
+groups), HuBERT layer 9:
 
 | check | mean pooling | center pooling |
 |---|---|---|
-| main model | +0.043 [0.039, 0.046] | +0.037 [0.032, 0.043] |
-| every term also per dataset (`interacted`) | +0.054 [0.051, 0.057] | +0.053 [0.048, 0.058] |
-| `same_type × same_speaker × is_word` | +0.052 [0.049, 0.056] | +0.053 [0.048, 0.058] |
-| phone distance for all pairs | +0.059 [0.055, 0.062] | +0.050 [0.045, 0.055] |
-| by phone count 2-3 / 4-5 / 6-7 / 8+ | +0.029 / +0.025 / +0.017 / +0.024 | +0.075 / +0.038 / +0.025 / +0.012 |
+| main model | +0.043 [0.041, 0.046] | +0.080 [0.073, 0.085] |
+| every term also per dataset (`interacted`) | +0.044 [0.041, 0.047] | +0.081 [0.075, 0.086] |
+| phone distance for all pairs | +0.046 [0.044, 0.049] | +0.081 [0.075, 0.087] |
+| one term for all lengths (`no_length_groups`) | +0.058 [0.055, 0.061] | +0.085 [0.079, 0.090] |
 
-Two checks move the estimate beyond its interval. The speaker boost for
-same-type pairs is smaller for words (three-way term -0.022 mean, -0.038
-center), so a shared speaker term pushes part of it into the word effect.
-And the phone-count matching is incomplete for long items (8+ phones: 22%
-of word types, 12% of cross-boundary types); under mean pooling the
-same-type gain rises with length (0.13 for 2-3 phones to 0.28 for 8+), so
-words also get credit for being longer. Both are open decisions for the
-main model. At identical phones the word effect is about 0.015 larger:
-the cost of pronunciation variation, which the main model keeps.
+Per-dataset slopes for the other terms do not move the estimate. At
+identical phones the word effect is about 0.003 (mean) and 0.002 (center)
+larger: the cost of pronunciation variation, which the main model keeps.
+
+Without length groups the mean-pooling estimate rises by 0.014. The
+datasets have nearly the same length distribution (8+ phones: 25.4% of word
+types, 24.8% of cross-boundary types), so word length is not the reason.
+Longer cross-boundary items more often share a constituent word: neither
+word is shared in 60% of the same-type pairs at 2-3 phones and in 16% at
+8+ phones (pairs sampled without a speaker constraint). Without length
+groups the shared-word terms therefore take up part of the length gain
+(`cb_same_right_word` rises from 0.029 to 0.050), which lowers the
+cross-boundary `same_type` and raises the word effect.
 
 ## Retrieval: precision@10
 
@@ -224,32 +267,35 @@ gender, age group, phone count, articulation rate and the type's spread
 (distinct speakers and recordings among its tokens). The main outcome is
 cross-speaker precision@10: same-speaker neighbours are removed from the
 saved neighbour list before the top 10 are scored. Each dataset was searched
-in its own index, so `is_word` also contains index differences: a control
-shrinks the word index to the cross-boundary type count (20 random subsets,
-rescored from the saved neighbours); competitor density is only addressed
-by a joint index (planned follow-up).
+in its own index. Both indexes hold 4,646 types, so they do not differ in
+size; competitor density is addressed by a joint index.
 
 HuBERT layer 9, `is_word` in precision@10 (95% type-bootstrap CI):
 
 | | mean pooling | center pooling |
 |---|---|---|
-| cross-speaker (main) | +0.174 [0.167, 0.182] | +0.145 [0.139, 0.151] |
-| all neighbours | +0.167 | +0.136 |
-| index-size control | +0.181 (range 0.179-0.182) | +0.150 |
-| joint index, cross-speaker | +0.164 [0.156, 0.172] | +0.135 [0.128, 0.140] |
-| 2-3 phones | +0.168 | +0.234 |
-| 4-5 phones | +0.139 | +0.143 |
-| 6-7 phones | +0.198 | +0.141 |
-| 8+ phones | +0.254 | +0.112 |
+| cross-speaker (main) | +0.128 [0.119, 0.135] | +0.156 [0.148, 0.164] |
+| all neighbours | +0.127 [0.118, 0.134] | +0.154 [0.146, 0.162] |
+| joint index, cross-speaker | +0.119 [0.110, 0.127] | +0.146 [0.138, 0.153] |
+| 2-3 phones | +0.132 [0.113, 0.155] | +0.255 [0.233, 0.276] |
+| 4-5 phones | +0.089 [0.078, 0.103] | +0.131 [0.117, 0.142] |
+| 6-7 phones | +0.112 [0.100, 0.126] | +0.166 [0.151, 0.182] |
+| 8+ phones | +0.196 [0.179, 0.212] | +0.135 [0.115, 0.153] |
 
-A larger word index works against words, so equal sizes slightly raise the
-estimate. In the joint index (`lexicon_validation/joint_retrieval.py`) every
+Mean cross-speaker precision@10, without covariates:
+
+| | words, mean | cb, mean | words, center | cb, center |
+|---|---|---|---|---|
+| own index | 0.717 | 0.574 | 0.496 | 0.330 |
+| joint index | 0.638 | 0.501 | 0.446 | 0.290 |
+
+In the joint index (`lexicon_validation/joint_retrieval.py`) every
 token is searched against all word and cross-boundary tokens, so both
 datasets face the same competitors; a neighbour is correct when it has the
 query's type within the same dataset. Shared competitors lower the word
 effect by about 0.01, so index density explains only a small part of it. Of
-the top 10 neighbours, 16% (mean pooling) and 24% (center) of a word
-query's are cross-boundary tokens, and 21% of a cross-boundary query's are
+the top 10 neighbours, 16% (mean pooling) and 21% (center) of a word
+query's are cross-boundary tokens, and 18% of a cross-boundary query's are
 words. The retrieval effect is much larger than the similarity effect
 because retrieval is a ranking: a consistent similarity gain moves
 same-type tokens above many competitors.
