@@ -198,10 +198,22 @@ mean-pooling difference is a small label-specific part (possibly residual
 acoustic traces of deleted segments, or different morphosyntactic
 contexts).
 
-Homophone term in the joint model (earlier selection and model version,
-not refitted): with a homophone term and stratum added, homophones reach
-about 70% (mean pooling) and 90% (center pooling) of the same-type gain for
-words, and the word effect is the same with or without them.
+Homophone control: the joint model with the homophone stratum and a
+homophone term added. Homophone pairs get `other_type_distance` 0, like
+same-type pairs. Homophone gain as a share of the same-type gain for words:
+
+| | mean pooling | center pooling |
+|---|---|---|
+| one homophone term | 85% [81, 89] | 99% [96, 103] |
+| homophone term per length group | 96% [94, 99] | 106% [102, 110] |
+
+The second row uses the same length weights for homophones and words;
+homophones are shorter than average. Homophones fall short mainly at 2-3
+phones (78% mean, 83% center). Center pooling goes above 100% for 6 or more
+phones, which rests on 58 labels. The word effect changes by less than
+0.001, as expected with a separate term for homophones. The control is not
+part of the pipeline; script and output are in
+`maintenance/homophone_control_20261210/` on the server.
 
 ## Decisions
 
