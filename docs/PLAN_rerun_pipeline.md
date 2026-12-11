@@ -80,6 +80,7 @@ layer 9. Indexes and neighbours: both models, both conditions, layers 3,
 | mfcc_dtw | `mfcc_baseline.run(W)` | pairs:word, pairs:cross_boundary | `factor_models/mfcc_dtw_cmn_{c}.npz`, `word_effect_mfcc_dtw_cmn.json` | CPU, exclusive, ~1 h |
 | precision:{p} (2) | `precision_model.run_precision_model('hubert', 9, p)` | neighbours:hubert:{word,cross_boundary}:9:{p}, features | `precision_model_path(...)` | CPU light, ~2 min |
 | joint:{p} (2) | `joint_retrieval.run_joint_precision_model('hubert', 9, p)` | neighbours and index hubert:{word,cross_boundary}:9:{p}, features | `joint_neighbours_path`, `joint_precision_path` | CPU heavy, ~10 min |
+| homophones:{p} (2) | `homophone_control.run_homophone_control('hubert', 9, p)` | pairs:word, pairs:cross_boundary, joint:{p} | `homophone_control_path` | CPU heavy, ~10 min |
 | figures:{m} (2) | in this order: `frame_offset_plots.plot_frame_offsets(m, 'word', l)`, `plot_frame_offsets(m, 'cross_boundary', l)`, `plot_word_competition(m, l)` | offsets:{m}:*:*, cross:{m}:*, features | curves under `frame_offset_curves/`, `figures/*` | CPU heavy, ~1.5 h |
 
 `n` is the selected type count, read from the saved selection. The three
@@ -111,8 +112,8 @@ child has passed its checks and exited:
   cross-boundary sequence counts and the cross-boundary string counts.
 - features: rows equal the selection size and the selection fingerprint
   matches; adjacency the same.
-- pairs, word_effect, precision, mfcc_dtw: the listed files exist and
-  load (JSON parses, npz opens).
+- pairs, word_effect, precision, homophones, mfcc_dtw: the listed files
+  exist and load (JSON parses, npz opens).
 - joint: as above; joint neighbour rows equal the word plus marker
   selection sizes.
 - inventory: the listed files exist; `sample(n_tokens=31, random_seed=0)`
@@ -193,7 +194,8 @@ run folder):
 - runs CPU steps as subprocesses with 1 BLAS/OMP thread for index and
   neighbour steps; at most 16 one-thread steps and at most two heavy steps
   run at once (heavy: samples, inventory, frequencies, features, pairs,
-  word_effect, joint, figures; the largest, samples, used about 45 GB);
+  word_effect, joint, homophones, figures; the largest, samples, used
+  about 45 GB);
 - memory: each CPU step class reserves a peak estimate (one-thread
   index/neighbour 8 GB, joint 40 GB, other heavy steps 60 GB, mfcc_dtw
   the whole budget). The driver starts a step only when the reservations

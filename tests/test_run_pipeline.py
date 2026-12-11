@@ -222,7 +222,7 @@ class PipelineStepsTests(unittest.TestCase):
         self.assertEqual(sum(s.id.startswith('index:') for s in steps.values()),
             32)
         self.assertEqual(len(steps), 1 + 1 + 1 + 2 + 4 + 64 + 12 + 2 + 2 + 1
-            + 2 + 2 + 2)
+            + 2 + 2 + 2 + 2)
 
 
 if __name__ == '__main__':

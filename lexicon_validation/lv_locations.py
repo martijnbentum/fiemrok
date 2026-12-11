@@ -120,6 +120,13 @@ def joint_precision_path(model, layer, pooling, workspace=workspace):
     return Path(workspace) / 'factor_models' / name
 
 
+def homophone_control_path(model, layer, pooling, workspace=workspace):
+    '''Return the saved homophone control summary.'''
+    _index_condition(model, 'word', layer, pooling)
+    name = f'homophone_control_{model}_layer{layer:02d}_{pooling}.json'
+    return Path(workspace) / 'factor_models' / name
+
+
 def store_path(model, condition, n_types, workspace=workspace):
     '''Name a store using its model, dataset, and actual type count.'''
     if model not in ('w2v', 'hubert'):

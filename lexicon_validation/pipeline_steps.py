@@ -64,6 +64,7 @@ def build_steps():
     steps += [mfcc_step()]
     steps += [precision_step(p) for p in POOLINGS]
     steps += [joint_step(p) for p in POOLINGS]
+    steps += [homophone_step(p) for p in POOLINGS]
     steps += [figures_step(model) for model in MODELS]
     return {step.id: step for step in steps}
 
@@ -472,6 +473,24 @@ def joint_step(pooling):
     needs += tuple(f'index:hubert:{c}:9:{pooling}' for c in CONDITIONS)
     needs += tuple(f'features:{c}' for c in CONDITIONS)
     return Step(f'joint:{pooling}', needs, 'joint', run, outputs, check)
+
+
+def homophone_step(pooling):
+    def outputs(workspace, config):
+        from . import lv_locations
+        return [lv_locations.homophone_control_path('hubert', 9, pooling,
+            workspace)]
+
+    def run(workspace, config):
+        from . import homophone_control
+        homophone_control.run_homophone_control('hubert', 9, pooling,
+            workspace=workspace)
+
+    def check(workspace, config):
+        check_loadable(outputs(workspace, config))
+
+    needs = tuple(f'pairs:{c}' for c in CONDITIONS) + (f'joint:{pooling}',)
+    return Step(f'homophones:{pooling}', needs, 'heavy', run, outputs, check)
 
 
 def figures_step(model):

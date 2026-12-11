@@ -211,9 +211,9 @@ The second row uses the same length weights for homophones and words;
 homophones are shorter than average. Homophones fall short mainly at 2-3
 phones (78% mean, 83% center). Center pooling goes above 100% for 6 or more
 phones, which rests on 58 labels. The word effect changes by less than
-0.001, as expected with a separate term for homophones. The control is not
-part of the pipeline; script and output are in
-`maintenance/homophone_control_20261210/` on the server.
+0.001, as expected with a separate term for homophones. The control is
+fitted by `lexicon_validation/homophone_control.py`, pipeline step
+`homophones`.
 
 ## Decisions
 
@@ -315,7 +315,8 @@ same-type tokens above many competitors.
 Homophone control: a neighbour that is a homophone of the query (another
 label with the same most common phone string) counts as wrong in the main
 model, which works against words. `is_word`, cross-speaker, with homophone
-neighbours skipped (the next neighbour counts) or counted as correct:
+neighbours skipped (the next of the 30 saved neighbours counts; more than
+99% of the queries keep 10) or counted as correct:
 
 | | mean pooling | center pooling |
 |---|---|---|
@@ -336,5 +337,4 @@ because of their homophones:
 | homophones correct | 0.77 | 0.60 |
 | all other words | 0.73 | 0.50 |
 
-Script and output are in `maintenance/homophone_control_20261210/` on the
-server, not in the pipeline.
+`lexicon_validation/homophone_control.py` fits both homophone controls.
