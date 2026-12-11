@@ -45,7 +45,8 @@ def summarize(scores, n_types):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--data-dir', type=Path, default=locations.svs_data)
+    parser.add_argument('--data-dir', type=Path,
+        default=locations.lexicon100_scores)
     parser.add_argument('--output', type=Path,
         default=ROOT / 'notes/assets/lexicon_cross_boundary_by_dataset')
     args = parser.parse_args()

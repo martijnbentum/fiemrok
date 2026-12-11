@@ -44,7 +44,7 @@ def word_summary(scores):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data-dir', type=Path,
-        default=locations.svs_data, help='directory of saved scores')
+        default=locations.lexicon100_scores, help='directory of saved scores')
     args = parser.parse_args()
     fig, ax = plt.subplots(figsize=(8, 4.8))
     colors = ['steelblue', '#c97732']

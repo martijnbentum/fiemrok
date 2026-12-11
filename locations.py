@@ -9,7 +9,6 @@ phone_analysis = workspace / 'phone_analysis'
 sonority = workspace / 'sonority'
 experiment_inputs = fiemrok_experiment / 'inputs'
 experiment_stores = fiemrok_experiment / 'stores'
-lexicon_stores = lexicon_validation / 'stores'
 sonority_results = sonority / 'results'
 phone_counts = phone_analysis / 'metadata/phone_counts.json'
 phone_labels = repo / 'data/phone_labels'
@@ -72,13 +71,8 @@ svs_fiemrok_experiment_data = (fiemrok_experiment
 filtered_word_keys = lexicon_validation / 'samples/filtered_word_keys.pkl'
 selected_word_keys = lexicon_validation / 'samples/selected_word_keys.pkl'
 
-cgn_word_wav2vec_store = lexicon_stores / 'words/lexicon100_2466_cgn'
-cgn_word_hubert_store = lexicon_stores / 'words/lexicon100_2466_cgn_hubert'
-cross_boundary_stores = lexicon_stores / 'cross_boundary'
-cross_boundary_wav2vec_store = (cross_boundary_stores
-    / 'cross_boundary_lexicon100_2200_cgn')
-cross_boundary_hubert_store = (cross_boundary_stores
-    / 'cross_boundary_lexicon100_2200_cgn_hubert')
+# Scores of the archived first lexicon validation (100 tokens per type).
+lexicon100_scores = workspace / 'archive/lexicon100_20261103/svs_data'
 cross_boundary_marker_keys = svs_data / 'cross_boundary_marker_keys.pkl'
 
 echoframe_sonority_store_root = sonority / 'stores'

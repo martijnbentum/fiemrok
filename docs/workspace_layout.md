@@ -60,8 +60,8 @@ and `echoframe_stores/`. Old migrated stores and results are not moved or
 deleted by the new pipeline. `fiemrok_experiment` remains separate.
 
 The experiment's `echoframe_cgn_lexicon_store` belongs to
-`fiemrok_experiment/stores/`. The `lexicon100_*` and cross-boundary stores
-belong to `lexicon_validation/stores/`; existing dataset names are preserved.
+`fiemrok_experiment/stores/`. The first lexicon validation (`lexicon100_*`)
+is archived without its stores in `archive/lexicon100_20261103/`.
 
 Vector arrays, metadata, scores, and neighbours remain together in their saved
 bundles because the current APIs expect one directory. The experiment bundle

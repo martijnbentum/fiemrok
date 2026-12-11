@@ -99,7 +99,8 @@ def compare(scores, labels, n_resamples):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--data-dir', type=Path, default=locations.svs_data)
+    parser.add_argument('--data-dir', type=Path,
+        default=locations.lexicon100_scores)
     parser.add_argument('--output', type=Path,
         default=locations.mean_pooling_comparison)
     parser.add_argument('--n-resamples', type=int, default=10000)

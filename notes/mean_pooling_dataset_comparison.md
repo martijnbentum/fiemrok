@@ -99,7 +99,8 @@ and account for homophones when comparing the two label schemes.
 python scripts/compare_mean_pooling_datasets.py
 ```
 
-Requires NumPy and SciPy. Inputs default to `svs_data/`; `--data-dir`
+Requires NumPy and SciPy. Inputs default to
+`archive/lexicon100_20261103/svs_data/` in the workspace; `--data-dir`
 overrides this. The script validates type identities, counts, ranges, and
 P@10 score increments. It writes all gaps, confidence intervals, score
 histograms, hardest-type lists, and correlations to

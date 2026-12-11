@@ -34,8 +34,9 @@ sample and fixed retrieval index. They are intervals for individual means,
 not intervals for condition differences.
 
 Reproduce from the repository root with
-`python scripts/plot_lexicon_cross_boundary.py`. Inputs default to local
-`svs_data/`; use `--data-dir` to select another location. Outputs are
+`python scripts/plot_lexicon_cross_boundary.py`. Inputs default to
+`archive/lexicon100_20261103/svs_data/` in the workspace; use `--data-dir`
+to select another location. Outputs are
 [PNG](assets/lexicon_cross_boundary_by_dataset.png),
 [SVG](assets/lexicon_cross_boundary_by_dataset.svg), and
 [PDF](assets/lexicon_cross_boundary_by_dataset.pdf).

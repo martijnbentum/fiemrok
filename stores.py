@@ -9,13 +9,6 @@ echoframe_cgn = None
 echoframe_stimuli = None
 echoframe_sonority = None
 
-def load_echoframe_cross_boundary_store(
-    path = locations.cross_boundary_wav2vec_store):
-    '''Open a cross-boundary store with CGN registered; caller closes it.'''
-    echoframe_store = echoframe.store.Store(path)
-    echoframe_store.register_phraser_store(CGN_SOURCE_ID, locations.cgn_lmdb)
-    return echoframe_store
-
 def load_echoframe_sonority_store(path=locations.echoframe_sonority_store_root):
     global echoframe_sonority
     if echoframe_sonority: return echoframe_sonority

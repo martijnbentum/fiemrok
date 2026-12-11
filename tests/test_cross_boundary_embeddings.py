@@ -87,13 +87,6 @@ class CrossBoundaryEmbeddingTests(unittest.TestCase):
         self.assertEqual(len(wav2vec.model_registry.model_metadatas), 1)
         self.assertEqual(len(hubert.model_registry.model_metadatas), 1)
 
-    def test_loader_registers_shared_cgn_without_registering_models(self):
-        path = self.root / 'another'
-        store = stores.load_echoframe_cross_boundary_store(path)
-        self.addCleanup(store.close)
-        self.assertIs(store.load_phraser_store('cgn'), self.cgn)
-        self.assertEqual(store.model_registry.model_metadatas, [])
-
     def test_wrappers_register_their_model_in_a_fresh_store(self):
         for compute, alias, name in (
             (cross_embeddings.compute_embeddings_for_wv2,
@@ -263,7 +256,7 @@ class CrossBoundaryEmbeddingTests(unittest.TestCase):
     def reopen(self, store):
         root = store.root
         store.close()
-        restored = stores.load_echoframe_cross_boundary_store(root)
+        restored = echoframe.Store(root)
         self.addCleanup(restored.close)
         return restored
 

@@ -106,7 +106,8 @@ a dataset should use an interval on their paired per-type differences.
 
 ## Data and reproduction
 
-All eight input files are in `svs_data/` relative to the repository root:
+All eight input files are in `archive/lexicon100_20261103/svs_data/` in the
+workspace:
 
 - `cgn_lexicon_{w2v,hubert1}_{centre,mean}_results.json`
 - `cross_boundary_lexicon100_2200_{w2v,hubert1}_{center,mean}_results.json`
