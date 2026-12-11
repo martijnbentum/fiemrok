@@ -22,5 +22,7 @@ WebMAUS path, so opening them with the current `stores.py` loaders raises
 |---|---|---|
 | sonority (registered) | `sonority/stores/`, `sonority/results/` | `stores.load_echoframe_sonority_store` |
 | fiemrok experiment, CGN lexicon (registered) | `fiemrok_experiment/stores/echoframe_cgn_lexicon_store`, `svs_fiemrok_experiment_data`, `results/` | `stores.load_echoframe_cgn_store` |
-| legacy lexicon100 word and cross-boundary stores (registered) | `lv_bu/stores/` | `stores.load_echoframe_cross_boundary_store` |
 | phone analysis (no persisted source) | `phone_analysis/stores/phone_embeddings`, codebooks | `phone_analysis/phone_model_outputs.py` |
+
+The WebMAUS lexicon validation runs are archived without their stores in
+`archive/lexicon100_20261103/` and `archive/webmaus_20261120/`.
