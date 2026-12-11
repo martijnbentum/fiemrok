@@ -41,7 +41,9 @@ precision@10 = baseline (cross-boundary query, conversation, male, 30-49)
 ```
 
 Each coefficient is a change in that share: 0.1 is one extra correct
-neighbour out of 10. Also a linear regression, on about 288k queries.
+neighbour out of 10. The plain difference between the two mean scores is
+the word advantage; it can include confounds such as recording type and
+length, which the word effect holds constant. Also a linear regression, on about 288k queries.
 
 Confidence intervals in both come from resampling word types.
 

@@ -7,7 +7,7 @@
 
 ## Goal
 
-Run the full lexicon validation (word effect) from a store release to the
+Run the full lexicon validation from a store release to the
 figures and model summaries without hand-offs, in the default workspace
 `lexicon_validation/`. GPU work goes through a job queue on /vol, so GPUs
 do not have to be chosen before the run: workers are started on whatever

@@ -35,7 +35,7 @@ def check_consistency(model, workspace=lv_locations.workspace):
     '''Compare the new 200 000 results with the workspace's; raise if off.
 
     Gated: median cosine of the vectors, median ratio of the raw norms and
-    every word-effect coefficient. Precision, scored neighbours and
+    every similarity-model coefficient. Precision, scored neighbours and
     same-type ranks are only reported. All values are saved first.
     '''
     report = dict(vectors={}, word_effect={}, precision={})
@@ -94,7 +94,7 @@ def _stored_vectors(model, condition, pooling, workspace):
 
 
 def _compare_terms(model, pooling, check, workspace):
-    '''Return new minus stored estimates of one word-effect fit.'''
+    '''Return new minus stored estimates of one similarity-model fit.'''
     results = lv_locations.checkpoint_dir(model, REFERENCE_STEP, workspace)
     new, old = [json.loads(lv_locations.word_effect_path(model, LAYER,
         pooling, root, check).read_text())['coefficients']

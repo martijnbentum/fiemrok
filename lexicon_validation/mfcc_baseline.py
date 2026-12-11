@@ -1,10 +1,10 @@
-'''MFCC-DTW baseline for the word-effect model.
+'''MFCC-DTW baseline for the similarity model.
 
-For every token in the word-effect pair samples (both datasets): 39-dim
+For every token in the similarity-model pair samples (both datasets): 39-dim
 MFCCs, z-scored with one pooled frame mean/SD over both datasets, then
 per-token mean normalised (cmn). Pair similarity is the negative DTW cost
 (1 - cosine per frame pair) divided by the summed sequence lengths. The
-similarities are saved in factor_models/ and the word-effect model (main
+similarities are saved in factor_models/ and the similarity model (main
 and checks) is fitted with them as outcome. All outcomes (MFCC-DTW, HuBERT
 L9 mean and center cosine) are also fitted in SD units of random
 different-type pairs, so their word effects are comparable.
@@ -40,7 +40,7 @@ def output_paths(workspace=lv_locations.workspace):
 
 
 def run(workspace=lv_locations.workspace):
-    '''Compute MFCC-DTW pair similarities and fit the word-effect models.
+    '''Compute MFCC-DTW pair similarities and fit the similarity models.
     workspace: validation workspace with the HuBERT L9 pair samples
     Returns the summary dictionary saved as word_effect_mfcc_dtw_cmn.json.
     '''
@@ -208,7 +208,7 @@ def _fit_all(parts, masks, workspace):
 
 
 def fit_outcome(parts, outcome, n_bootstrap, checks=we.CHECKS):
-    '''Fit the word-effect model on one outcome, main and checks.'''
+    '''Fit the similarity model on one outcome, main and checks.'''
     design, centre = we.joint_design(parts)
     weights = we.length_weights(design)
     groups = we._type_groups(parts)

@@ -40,7 +40,7 @@ LENGTH_GROUPS = ((2, 3), (4, 5), (6, 7), (8, np.inf))
 def run_word_effect_model(model='hubert', layer=9, pooling='mean',
     n_bootstrap=200, seed=0, checks=(), workspace=lv_locations.workspace,
     results=None, resamples=None, keep_samples=False):
-    '''Fit the joint word-effect model for one model, layer and pooling.
+    '''Fit the joint similarity model for one model, layer and pooling.
 
     model:        hubert or w2v
     layer:        3, 6, 9 or 12

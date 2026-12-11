@@ -51,9 +51,9 @@ resamples:
 - Word effect `same_type_x_is_word`, unpadded vs old: mean +0.0182
   [+0.0111, +0.0262] vs +0.0176; center +0.0289 [+0.0172, +0.0394] vs
   +0.0279.
-- `is_word` of the word-effect model, center: +0.0031 [+0.0007, +0.0056]
+- `is_word` of the similarity model (baseline difference), center: +0.0031 [+0.0007, +0.0056]
   unpadded vs +0.0065 old, outside the interval.
-- Largest change in a word-effect term: 0.0047 old, 0.0001 sorted.
+- Largest change in a similarity-model term: 0.0047 old, 0.0001 sorted.
 
 ## Not measured
 Layers 3 and 12, the frame-offset curves, and the full data set. With 4 646

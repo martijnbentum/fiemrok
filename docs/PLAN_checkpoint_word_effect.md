@@ -5,8 +5,8 @@
 
 ## Goal
 
-Measure how the word effect (docs/word_effect.md) and the retrieval
-advantage of words (precision@10, `precision_model.py`) develop over
+Measure how the word effect (docs/word_effect.md) in similarity and in
+precision@10 (`precision_model.py`) develops over
 pretraining of HuBERT nl1: for each of the 54 checkpoints in
 `decomposition.experiment.CHECKPOINT_STEPS`, pool layer 9 vectors of the
 same word and cross-boundary tokens, fit the same models with the same
@@ -29,7 +29,7 @@ curves over log training step.
   cosines of the fixed pair samples, model summaries with all bootstrap
   estimates. Kept once: selection keys, token features, pair samples, the
   type bootstrap resamples.
-- Per checkpoint: the word-effect model on cosine (as
+- Per checkpoint: the similarity model on cosine (as
   `run_word_effect_model`) and the precision@10 model (as
   `run_precision_model`); similarity also in SD units of random
   different-type pairs (as `mfcc_baseline._fit_all`).
@@ -227,7 +227,7 @@ in `vectors.py`.
   4 646) per dataset). `prepare` saves them with `seed`, `n_bootstrap`,
   `n_types` and the label fingerprint of each dataset. With `n_types`
   4 646 for both datasets (every type occurs among the kept pair queries
-  *(checked)*) this reproduces the draws of the rerun's word-effect fits.
+  *(checked)*) this reproduces the draws of the rerun's similarity-model fits.
 - `pair_cosines(model, step, workspace)`: for both conditions and
   poolings, `fm.cosine(vectors, queries, others)` over **all** pairs of
   `pairs_{c}.npz` (all strata, so homophone and close-phone contrasts stay
@@ -266,7 +266,7 @@ in `vectors.py`.
   minlength=n_types)[query_types]`, when given; otherwise drawn from
   `seed` as now. With `keep_samples` the summary gets `samples` (term →
   200 values in bootstrap order, derived terms included).
-- Every word-effect summary gets `random_sd`: the SD of the similarity
+- Every similarity-model summary gets `random_sd`: the SD of the similarity
   over the `different_word` stratum of both datasets (the pairs
   `mfcc_baseline` scales by; mfcc_baseline first drops pairs without
   MFCCs, so its stored HuBERT scale can differ slightly from this one).
@@ -374,7 +374,7 @@ step order. `S` below is every step of `CHECKPOINT_STEPS` except
 |---|---|---|---|---|
 | `prepare:hubert` | `checkpoints.models.prepare('hubert', W)`: checks the inputs exist, the selections give 4 646 types × 31 and the pairs files load; writes the resamples | - | `type_resamples.npz` | light |
 | `vectors:hubert:200000` | `build_checkpoint('hubert', 200000, W)` | `prepare:hubert` | 12 vector files, 4 neighbour files | gpu |
-| `models:hubert:200000` | `fit_checkpoint('hubert', 200000, W)` | `vectors:hubert:200000` | `pair_cosines.npz`, 8 word-effect JSON, 2 precision JSON | heavy |
+| `models:hubert:200000` | `fit_checkpoint('hubert', 200000, W)` | `vectors:hubert:200000` | `pair_cosines.npz`, 8 similarity-model JSON, 2 precision JSON | heavy |
 | `consistency:hubert` | `check_consistency('hubert', W)` | `models:hubert:200000` | `consistency_200000.json`; raises outside tolerance | light |
 | `vectors:hubert:{s:06d}`, s in S (53) | `build_checkpoint('hubert', s, W)` | `consistency:hubert` | as above | gpu |
 | `models:hubert:{s:06d}`, s in S (53) | `fit_checkpoint('hubert', s, W)` | `vectors:hubert:{s:06d}` | as above | heavy |
@@ -399,7 +399,7 @@ Run in the step's own process, as now:
   (selection fingerprint) and opens as a `Result` with `len(result) ==
   144 026`.
 - models: `pair_cosines.npz` has the four arrays with the pair counts of
-  the samples; the 8 word-effect JSON files parse and carry `samples` and
+  the samples; the 8 similarity-model JSON files parse and carry `samples` and
   `random_sd`; the 2 precision JSON files parse and carry `samples` under
   `cross_speaker` and `all` and `is_word_samples` per length group.
 - consistency: tolerances below.
@@ -418,16 +418,16 @@ check):
 
 | source | fit | terms |
 |---|---|---|
-| word effect | `main`, `interacted`, `distance_all_pairs` | `same_type` (gain for the same cross-boundary string), `same_type_words` (gain for the same word), `same_type_x_is_word` (word effect), `word_effect_same_speaker`, the four per-length `same_type_x_is_word_{2_3,4_5,6_7,8plus}` |
-| word effect | `no_length_groups` | `same_type`, `same_type_words`, `same_type_x_is_word`, `word_effect_same_speaker` (no per-length terms) |
+| similarity model (key `word_effect`) | `main`, `interacted`, `distance_all_pairs` | `same_type` (gain for the same cross-boundary string), `same_type_words` (gain for the same word), `same_type_x_is_word` (word effect), `word_effect_same_speaker`, the four per-length `same_type_x_is_word_{2_3,4_5,6_7,8plus}` |
+| similarity model (key `word_effect`) | `no_length_groups` | `same_type`, `same_type_words`, `same_type_x_is_word`, `word_effect_same_speaker` (no per-length terms) |
 | precision | `cross_speaker` (main), `all` | `coefficients.is_word` |
 | precision | `by_length` | `is_word` per group `2-3`, `4-5`, `6-7`, `8+` |
 
-Units: word-effect series in SD units (main, because cosine scale
+Units: similarity-model series in SD units (main, because cosine scale
 changes over training) and in cosine units; precision series in
 precision units. `estimates_{p}.npz` stores, per series key,
 `estimate` (54) and `samples` (54 × 200, column b = bootstrap draw b at
-every step), and once `random_sd` (54, word effect only; the SD-unit
+every step), and once `random_sd` (54, similarity model only; the SD-unit
 series are the cosine series divided by it). Next to the cross-speaker
 precision series, `collect` stores per checkpoint and dataset the
 distribution of `n_scored` (counts for 0 to 10, from
@@ -508,7 +508,7 @@ training run, so it says nothing about run-to-run training variation.
   contrast whose point values are extrapolated is reported as outside
   the sampled run, not as a difference in emergence): `m(same_type_x_is_word) −
   m(same_type_words)`, `m(same_type_x_is_word) − m(same_type)`, and the
-  same for `x10`: does the word advantage emerge after the form gain?
+  same for `x10`: does the word effect emerge after the same-type gain?
   Contrasts are differences in log10 steps; `10**` of the contrast and of
   its CI limits is reported as the ratio of steps.
   Each contrast reports its number of retained paired draws; its CI is
@@ -545,14 +545,14 @@ one is outside tolerance:
 |---|---|
 | per-token cosine between new and stored normalised vectors (4 condition/pooling files) | median ≥ 0.9999 (1st percentile and minimum reported) |
 | median ratio of raw pooled norms, new `_norms.npy` vs the rerun's raw pooled vectors (`vector_indices.load_speech_vectors` from the rerun's echoframe stores, before normalisation) | within 0.001 of 1 (catches a sum-for-mean or scaling error that L2 normalisation hides) |
-| every word-effect coefficient (main and checks, both poolings) | within 0.002 of the stored JSON |
+| every similarity-model coefficient (main and checks, both poolings) | within 0.002 of the stored JSON |
 | per-query cross-speaker and ordinary precision@10 and `n_scored`, saved same-type ranks, precision `is_word` | reported only |
 
 The rerun was extracted in selection-order batches and the new path
 batches longest first, so the two differ by the padding effect.
 Measured directly on subset400 (`mistmane:/scratch/mbentum/audit_padding/
 direct_compare.log`) *(checked)*: median cosine ≥ 0.99996, median norm
-ratio within 0.0001 of 1, word-effect terms within 0.0009, minimum cosine
+ratio within 0.0001 of 1, similarity-model terms within 0.0009, minimum cosine
 0.954 (mean) and 0.081 (center; the selection-order vector is the one
 that deviates from unpadded). The robustness checks and the full data set
 are not measured. A frame-selection or
@@ -585,7 +585,7 @@ Sizes of vectors, JSON and neighbours follow the rerun's files
 ## Cost and time
 
 From the rerun *(checked)*: HuBERT embeddings 3 754 s and 3 847 s per
-dataset on mlp02 (4 layers written to echoframe, batch 32); word effect
+dataset on mlp02 (4 layers written to echoframe, batch 32); similarity model
 215-223 s per pooling with 3 checks; precision 113-119 s per pooling;
 CPU neighbours ~1 380 s per condition/pooling.
 
@@ -594,7 +594,7 @@ Per checkpoint *(inferred)*:
 - GPU job: extraction ~2 × 60 min (the forward pass dominates; no HDF5
   writes), GPU neighbours ~4 × 3 min, loading and saving ~5 min: ~2.3
   GPU-hours.
-- CPU job: ~13 min (cosines ~1 min, word effect ~7.5 min, precision ~4
+- CPU job: ~13 min (cosines ~1 min, similarity model ~7.5 min, precision ~4
   min).
 
 Total ~125 GPU-hours. With 4 GPUs: 200 000 gate ~2.5 h, then ~53 × 2.3 /
@@ -620,7 +620,7 @@ No GPU or corpus:
   (legacy `_fit` would draw a different sequence there).
 - SD units: dividing estimates, CIs and samples by `random_sd` equals a
   refit on `similarity / random_sd` (1e-12).
-- `results=`: word effect and precision on a tmp workspace read pairs and
+- `results=`: similarity and precision models on a tmp workspace read pairs and
   features from `workspace` and neighbours from `results`, and write
   their JSON under `results`, never under `workspace`.
 - `save_vectors` + `export_neighbours(..., gpu=False)`: the
@@ -649,7 +649,7 @@ Measured on subset400 (`mistmane:/scratch/mbentum/audit_padding/`,
 `ckpt_extract.py`, `ckpt_compare.py`, logs `ckpt_compare_200000.log`,
 `ckpt_compare_1.log`) *(checked)*: length-sorted batch 32 vs unpadded
 batch 1, per-token cosine median 1.00000, minimum 0.998 (mean) / 0.998
-(center) at 200 000 and 0.998 / 0.994 at step 1; every word-effect term
+(center) at 200 000 and 0.998 / 0.994 at step 1; every similarity-model term
 within 0.0002 at both steps. Speed on one V100: batch 1 ~35 items/s,
 length-sorted batch 32 ~74 items/s
 (`mistmane:/scratch/mbentum/audit_padding/bench.log`: batch 32 sorted

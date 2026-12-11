@@ -1,7 +1,7 @@
 '''Homophone control for the word effect in similarity and precision@10.
 
 Homophones are word types with different labels and the same most common
-phone string. The word-effect models leave them out (similarity) or count
+phone string. The main models leave them out (similarity) or count
 them as wrong neighbours (precision). This control fits both models with
 homophones included and leaves the models themselves unchanged; see
 docs/word_effect.md.
@@ -69,7 +69,7 @@ def load_pairs(condition, model, layer, pooling,
 
 
 def similarity_control(parts, n_bootstrap=200, seed=0):
-    '''Fit the word-effect model with a homophone term.
+    '''Fit the similarity model with a homophone term.
 
     parts: load_pairs output for words and cross-boundary items
     one_term:   one homophone term for all lengths

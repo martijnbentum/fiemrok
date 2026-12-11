@@ -24,7 +24,7 @@ included. The orthographic label is a proxy for the lexical entry:
   differences (*word/wordt*, *bedoeld/bedoelt*) and inflections merged by
   n-deletion (*alle/allen*, *bijdrage/bijdragen*). The most common phone
   string per label is only used to detect them. Homophones are not merged
-  and are not in the word-effect model: a homophone term would describe
+  and are not in the similarity model: a homophone term would describe
   same-form pairs as a form effect next to the word effect as defined
   here. They are analysed as a separate contrast.
 
@@ -37,13 +37,28 @@ resyllabification.
 
 ## Word effect
 
-**Definition.** The word effect is the extra similarity between two tokens
-of the same word, beyond that between two tokens of the same cross-boundary
-phone string, with other factors held constant by modelling rather than by
-matching.
+**Definition.** The word effect is the effect of being a word rather than
+a cross-boundary item (`is_word`) on how well tokens of the same type go
+together, estimated in a statistical model that holds the other predictors
+constant. The definition is the same for both measures; the coefficient
+that holds it depends on the outcome:
 
-**Estimate.** One pair model of cosine similarity over both datasets, with
-pairs sampled on predictors only (`lexicon_validation/factor_models.py`):
+| model | outcome | word effect |
+|---|---|---|
+| similarity model | cosine similarity of a token pair | `same_type × is_word` |
+| precision model | a query's precision@10 | `is_word` |
+
+Precision@10 is itself about same-type tokens. The similarity model also
+contains pairs of different types, so there `is_word` alone is the baseline
+difference between the datasets for unrelated pairs, not the word effect.
+
+**Word advantage.** The plain difference in scores between words and
+cross-boundary items, for example mean precision@10 for words minus that
+for cross-boundary items. It can include confounds that the models hold
+constant, such as speaker, recording type and length.
+
+**Similarity model.** One pair model of cosine similarity over both
+datasets, with pairs sampled on predictors only (`lexicon_validation/factor_models.py`):
 
 ```
 similarity ~ is_word
@@ -60,14 +75,14 @@ similarity ~ is_word
 
 | term | meaning |
 |---|---|
-| `is_word` | baseline similarity difference between the datasets |
+| `is_word` | baseline similarity difference between the datasets (unrelated pairs) |
 | `same_type` | gain for the same phone string (cross-boundary), across speakers |
 | `same_type × is_word` | **the word effect**: extra gain when the string is a word |
 | `same_type × same_speaker` | extra gain when a same-type pair also shares the speaker |
 | `same_type × same_speaker × is_word` | how that speaker gain differs for words |
 | speaker and channel | nuisance, one slope for both datasets |
 | context | shared word just before or after the item; for cross-boundary items the words outside its two constituent words |
-| `cb_same_left_word`, `cb_same_right_word` | gain when two cross-boundary tokens share a constituent word: the word effect inside the control |
+| `cb_same_left_word`, `cb_same_right_word` | shared-constituent gain: two cross-boundary tokens share their left or right word |
 | `other_type_distance` | phonetic distance of a different-type pair, 0 for same-type pairs |
 
 `same_type` and `same_type × is_word` are fitted per phone-count group of
@@ -89,7 +104,8 @@ equally distant in both datasets: random pairs average 0.888 (words) and
 
 The model is implemented in `lexicon_validation/word_effect.py`
 (`run_word_effect_model`); summaries are saved as
-`factor_models/word_effect_{model}_layer{layer}_{pooling}.json`.
+`factor_models/word_effect_{model}_layer{layer}_{pooling}.json`. These
+files hold all terms of the similarity model, not only the word effect.
 
 **Pairs.** Same type, same type with same speaker, different type, and
 different type with same speaker. The close-phone and homophone strata are

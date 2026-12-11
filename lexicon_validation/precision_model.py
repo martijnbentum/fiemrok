@@ -8,7 +8,7 @@ gain nothing from speaker similarity. Ordinary precision@10 is reported
 alongside. Each dataset was searched in its own index, so is_word also
 includes differences in index size and density; a control shrinks the word
 index to the cross-boundary type count. Frequency is left out, as in the
-word-effect model.
+similarity model.
 '''
 
 import json

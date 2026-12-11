@@ -92,7 +92,7 @@ def pair_model_path(model, condition, layer, pooling, workspace=workspace):
 
 def word_effect_path(model, layer, pooling, workspace=workspace,
     check=None):
-    '''Return the saved joint word-effect model summary or one check.'''
+    '''Return the saved joint similarity-model summary or one check.'''
     _index_condition(model, 'word', layer, pooling)
     suffix = '' if check is None else f'_{check}'
     name = f'word_effect_{model}_layer{layer:02d}_{pooling}{suffix}.json'

@@ -419,7 +419,7 @@ def _contrasts(x, fits):
 
 def plot_curves(model, pooling, data, curves,
     workspace=lv_locations.workspace):
-    '''Plot the word-effect and precision curves of one pooling.
+    '''Plot the similarity-model and precision curves of one pooling.
 
     data:    collect output
     curves:  analysis_a output per series key
@@ -434,14 +434,16 @@ def plot_curves(model, pooling, data, curves,
     key = series_key
     lengths = [f'{low}+ phones' if high == np.inf else f'{low}-{high} phones'
         for low, high in we.LENGTH_GROUPS]
-    names = dict(same_type='same phone string',
-        same_type_words='same word', same_type_x_is_word='word effect')
+    names = dict(same_type='same-type gain, cross-boundary',
+        same_type_words='same-type gain, words',
+        same_type_x_is_word='word effect')
     title = f'{model} layer {LAYER}, {pooling} pooling, over training'
 
     figure, axes = plt.subplots(1, 3, figsize=(16, 5),
         constrained_layout=True)
     _plot_panel(axes[0], curves, [(_main(term, 'sd'), label)
-        for term, label in names.items()], COLORS, 'Similarity gain')
+        for term, label in names.items()], COLORS,
+        'Same-type gain and word effect')
     _plot_panel(axes[1], curves, list(zip([_main(term, 'sd')
         for term in LENGTH_TERMS], lengths)), LENGTH_COLORS,
         'Word effect by length')
@@ -456,11 +458,11 @@ def plot_curves(model, pooling, data, curves,
     _plot_panel(axes[0], curves, [(key('precision', outcome, 'is_word',
         'precision'), outcome.replace('_', '-') + (' speakers'
         if outcome == 'all' else '')) for outcome in pm.OUTCOMES], COLORS,
-        'Word advantage in precision@10')
+        'Word effect in precision@10')
     groups = [k for k in curves if k.startswith('precision/by_length/')]
     _plot_panel(axes[1], curves, list(zip(groups, lengths)), LENGTH_COLORS,
-        'Word advantage by length')
-    for ax in axes[:2]: ax.set_ylabel('precision@10 difference')
+        'Word effect by length')
+    for ax in axes[:2]: ax.set_ylabel('is_word (precision@10)')
     for ax, condition in zip(axes[2:], we.CONDITIONS):
         _plot_scored(ax, data, condition)
     _save_figure(figure, title, directory / f'precision_{pooling}')

@@ -1,4 +1,4 @@
-'''Word-effect and precision models of one pretraining checkpoint.
+'''Similarity and precision models of one pretraining checkpoint.
 
 The same models as for the 200 000 checkpoint, on the workspace's pair
 samples and token features. All checkpoints use the same type resamples.
@@ -98,7 +98,7 @@ def pair_cosines(model, step, workspace=lv_locations.workspace):
 
 
 def fit_checkpoint(model, step, workspace=lv_locations.workspace):
-    '''CPU job: pair cosines, word-effect and precision models.'''
+    '''CPU job: pair cosines, similarity and precision models.'''
     pair_cosines(model, step, workspace)
     settings = dict(workspace=workspace, keep_samples=True,
         n_bootstrap=N_BOOTSTRAP, resamples=load_resamples(model, workspace),
