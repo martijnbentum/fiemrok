@@ -42,8 +42,7 @@ def init(run_dir, store, workspace=None, steps=DEFAULT_STEPS, **settings):
     run_dir:    new run folder
     store:      store release directory (with a sibling .manifest.json)
     workspace:  validation workspace; default lv_locations.workspace
-    steps:      module:function returning the steps, e.g.
-                lexicon_validation.checkpoints.steps:build_steps
+    steps:      module:function returning the steps
     settings:   overrides of DEFAULTS
     '''
     run_dir, store = Path(run_dir), Path(store).resolve()

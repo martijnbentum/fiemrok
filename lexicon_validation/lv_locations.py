@@ -77,35 +77,6 @@ def frequency_path(name, workspace=workspace):
     return Path(workspace) / 'frequencies' / f'{name}_counts.pkl'
 
 
-def pair_sample_path(condition, workspace=workspace):
-    '''Return the saved pair sample for the pair similarity models.'''
-    selection_path(condition, workspace)
-    return Path(workspace) / 'factor_models' / f'pairs_{condition}.npz'
-
-
-def pair_model_path(model, condition, layer, pooling, workspace=workspace):
-    '''Return the saved pair-model summary for one retrieval condition.'''
-    _index_condition(model, condition, layer, pooling)
-    name = f'{condition}_{model}_layer{layer:02d}_{pooling}.json'
-    return Path(workspace) / 'factor_models' / name
-
-
-def word_effect_path(model, layer, pooling, workspace=workspace,
-    check=None):
-    '''Return the saved joint similarity-model summary or one check.'''
-    _index_condition(model, 'word', layer, pooling)
-    suffix = '' if check is None else f'_{check}'
-    name = f'word_effect_{model}_layer{layer:02d}_{pooling}{suffix}.json'
-    return Path(workspace) / 'factor_models' / name
-
-
-def precision_model_path(model, layer, pooling, workspace=workspace):
-    '''Return the saved per-query precision model summary.'''
-    _index_condition(model, 'word', layer, pooling)
-    name = f'precision_{model}_layer{layer:02d}_{pooling}.json'
-    return Path(workspace) / 'factor_models' / name
-
-
 def joint_neighbours_path(model, layer, pooling, workspace=workspace):
     '''Return the saved joint word and cross-boundary neighbour lists.'''
     _index_condition(model, 'word', layer, pooling)
@@ -113,18 +84,18 @@ def joint_neighbours_path(model, layer, pooling, workspace=workspace):
     return Path(workspace) / 'neighbours' / 'joint' / model / name
 
 
-def joint_precision_path(model, layer, pooling, workspace=workspace):
-    '''Return the saved joint-index precision model summary.'''
+def query_table_path(model, layer, pooling, workspace=workspace):
+    '''Return the per-query table of the main word-effect models.'''
     _index_condition(model, 'word', layer, pooling)
-    name = f'joint_precision_{model}_layer{layer:02d}_{pooling}.json'
-    return Path(workspace) / 'factor_models' / name
+    name = f'queries_{model}_layer{layer:02d}_{pooling}.csv'
+    return Path(workspace) / 'main_models' / name
 
 
-def homophone_control_path(model, layer, pooling, workspace=workspace):
-    '''Return the saved homophone control summary.'''
+def main_models_path(model, layer, pooling, workspace=workspace):
+    '''Return the summary of the main word-effect models.'''
     _index_condition(model, 'word', layer, pooling)
-    name = f'homophone_control_{model}_layer{layer:02d}_{pooling}.json'
-    return Path(workspace) / 'factor_models' / name
+    name = f'main_models_{model}_layer{layer:02d}_{pooling}.json'
+    return Path(workspace) / 'main_models' / name
 
 
 def store_path(model, condition, n_types, workspace=workspace):
@@ -243,31 +214,6 @@ def adjacency_path(condition, workspace=workspace):
     '''Return the cached previous/next word table for one dataset.'''
     selection_path(condition, workspace)
     return Path(workspace) / 'frame_offset_curves' / f'adjacency_{condition}.npz'
-
-
-def checkpoint_root(model, workspace=workspace):
-    '''Return the folder with one model's results over training.'''
-    store_path(model, 'word', 1)
-    return Path(workspace) / 'checkpoints' / model
-
-
-def checkpoint_dir(model, step, workspace=workspace):
-    '''Return one checkpoint's results folder.
-
-    It mirrors the workspace layout for results only, so it can be passed
-    as workspace to the result path functions and as results to the models.
-    '''
-    return checkpoint_root(model, workspace) / f'step_{step:06d}'
-
-
-def resamples_path(model, workspace=workspace):
-    '''Return the type resamples shared by all checkpoints.'''
-    return checkpoint_root(model, workspace) / 'type_resamples.npz'
-
-
-def training_curves_dir(model, workspace=workspace):
-    '''Return the folder with the analyses over training.'''
-    return checkpoint_root(model, workspace) / 'over_training'
 
 
 def figure_path(name, workspace=workspace):

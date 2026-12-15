@@ -59,12 +59,8 @@ def build_steps():
         steps += [offsets_step(model, c, p) for c in CONDITIONS
             for p in POOLINGS]
         steps += [cross_step(model, p) for p in POOLINGS]
-    steps += [pairs_step(c) for c in CONDITIONS]
-    steps += [word_effect_step(p) for p in POOLINGS]
-    steps += [mfcc_step()]
-    steps += [precision_step(p) for p in POOLINGS]
     steps += [joint_step(p) for p in POOLINGS]
-    steps += [homophone_step(p) for p in POOLINGS]
+    steps += [main_models_step(p) for p in POOLINGS]
     steps += [figures_step(model) for model in MODELS]
     return {step.id: step for step in steps}
 
@@ -373,92 +369,26 @@ def cross_step(model, pooling):
     return Step(f'cross:{model}:{pooling}', needs, 'gpu', run, outputs, check)
 
 
-def pairs_step(condition):
-    def outputs(workspace, config):
-        from . import lv_locations
-        paths = [lv_locations.pair_sample_path(condition, workspace)]
-        return paths + [lv_locations.pair_model_path('hubert', condition, 9,
-            p, workspace) for p in ('mean', 'center')]
-
-    def run(workspace, config):
-        from . import factor_models
-        for pooling in ('mean', 'center'):
-            factor_models.run_pair_models(condition, 'hubert', 9, pooling,
-                workspace=workspace)
-
-    def check(workspace, config):
-        check_loadable(outputs(workspace, config))
-
-    needs = tuple(f'neighbours:hubert:{condition}:9:{p}' for p in POOLINGS)
-    needs += (f'features:{condition}', 'frequencies')
-    return Step(f'pairs:{condition}', needs, 'heavy', run, outputs, check)
 
 
-def word_effect_step(pooling):
-    def outputs(workspace, config):
-        from . import lv_locations, word_effect
-        checks = (None,) + tuple(word_effect.CHECKS)
-        return [lv_locations.word_effect_path('hubert', 9, pooling, workspace,
-            check=check) for check in checks]
-
-    def run(workspace, config):
-        from . import word_effect
-        word_effect.run_word_effect_model('hubert', 9, pooling,
-            checks=word_effect.CHECKS, workspace=workspace)
-
-    def check(workspace, config):
-        check_loadable(outputs(workspace, config))
-
-    needs = tuple(f'pairs:{c}' for c in CONDITIONS)
-    return Step(f'word_effect:{pooling}', needs, 'heavy', run, outputs,
-        check)
 
 
-def mfcc_step():
-    def outputs(workspace, config):
-        from . import mfcc_baseline
-        return mfcc_baseline.output_paths(workspace)
-
-    def run(workspace, config):
-        from . import mfcc_baseline
-        mfcc_baseline.run(workspace)
-
-    def check(workspace, config):
-        check_loadable(outputs(workspace, config))
-
-    needs = tuple(f'pairs:{c}' for c in CONDITIONS)
-    return Step('mfcc_dtw', needs, 'exclusive', run, outputs, check)
 
 
-def precision_step(pooling):
-    def outputs(workspace, config):
-        from . import lv_locations
-        return [lv_locations.precision_model_path('hubert', 9, pooling,
-            workspace)]
 
-    def run(workspace, config):
-        from . import precision_model
-        precision_model.run_precision_model('hubert', 9, pooling,
-            workspace=workspace)
 
-    def check(workspace, config):
-        check_loadable(outputs(workspace, config))
 
-    needs = tuple(f'neighbours:hubert:{c}:9:{pooling}' for c in CONDITIONS)
-    needs += tuple(f'features:{c}' for c in CONDITIONS)
-    return Step(f'precision:{pooling}', needs, 'light', run, outputs, check)
 
 
 def joint_step(pooling):
     def outputs(workspace, config):
         from . import lv_locations
         return [lv_locations.joint_neighbours_path('hubert', 9, pooling,
-            workspace), lv_locations.joint_precision_path('hubert', 9,
-            pooling, workspace)]
+            workspace)]
 
     def run(workspace, config):
-        from . import joint_retrieval
-        joint_retrieval.run_joint_precision_model('hubert', 9, pooling,
+        from . import main_models
+        main_models.build_joint_neighbours('hubert', 9, pooling,
             workspace=workspace)
 
     def check(workspace, config):
@@ -466,31 +396,38 @@ def joint_step(pooling):
         check_loadable(paths)
         n_rows = sum(len(selected_keys(c, workspace)) for c in CONDITIONS)
         with np.load(paths[0], allow_pickle=False) as saved:
-            rows = saved[saved.files[0]].shape[0]
+            rows = saved['neighbours'].shape[0]
         require(rows == n_rows, f'{paths[0]}: {rows} rows, expected {n_rows}')
 
     needs = tuple(f'neighbours:hubert:{c}:9:{pooling}' for c in CONDITIONS)
     needs += tuple(f'index:hubert:{c}:9:{pooling}' for c in CONDITIONS)
-    needs += tuple(f'features:{c}' for c in CONDITIONS)
     return Step(f'joint:{pooling}', needs, 'joint', run, outputs, check)
 
 
-def homophone_step(pooling):
+def main_models_step(pooling):
     def outputs(workspace, config):
         from . import lv_locations
-        return [lv_locations.homophone_control_path('hubert', 9, pooling,
+        return [lv_locations.query_table_path('hubert', 9, pooling,
+            workspace), lv_locations.main_models_path('hubert', 9, pooling,
             workspace)]
 
     def run(workspace, config):
-        from . import homophone_control
-        homophone_control.run_homophone_control('hubert', 9, pooling,
+        from . import main_models
+        main_models.run_main_models('hubert', 9, pooling,
             workspace=workspace)
 
     def check(workspace, config):
-        check_loadable(outputs(workspace, config))
+        check_files(outputs(workspace, config))
+        summary = json.loads(outputs(workspace, config)[1].read_text())
+        for outcome in ('gain', 'precision', 'precision_joint'):
+            require(outcome in summary, f'main models: no {outcome}')
 
-    needs = tuple(f'pairs:{c}' for c in CONDITIONS) + (f'joint:{pooling}',)
-    return Step(f'homophones:{pooling}', needs, 'heavy', run, outputs, check)
+    needs = tuple(f'neighbours:hubert:{c}:9:{pooling}' for c in CONDITIONS)
+    needs += tuple(f'features:{c}' for c in CONDITIONS)
+    needs += (f'joint:{pooling}',)
+    return Step(f'main_models:{pooling}', needs, 'light', run, outputs,
+        check)
+
 
 
 def figures_step(model):

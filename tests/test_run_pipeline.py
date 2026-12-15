@@ -221,8 +221,10 @@ class PipelineStepsTests(unittest.TestCase):
         self.assertEqual(len(gpu), 16)
         self.assertEqual(sum(s.id.startswith('index:') for s in steps.values()),
             32)
-        self.assertEqual(len(steps), 1 + 1 + 1 + 2 + 4 + 64 + 12 + 2 + 2 + 1
-            + 2 + 2 + 2 + 2)
+        self.assertEqual(len(steps), 1 + 1 + 1 + 2 + 4 + 64 + 12 + 2 + 2
+            + 2)
+        self.assertIn('main_models:mean', steps)
+        self.assertIn('joint:mean', steps['main_models:mean'].needs)
 
 
 if __name__ == '__main__':
