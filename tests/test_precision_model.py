@@ -45,10 +45,6 @@ class PrecisionModelTests(unittest.TestCase):
         values, n = pm.precision(features, neighbours, cross_speaker=False,
             top_k=2)
         np.testing.assert_allclose(values, [0.5, 1, 0, 1])
-        keep = np.array([True, False, True, True])
-        values, n = pm.precision(features, neighbours, cross_speaker=False,
-            keep=keep, top_k=2)
-        np.testing.assert_allclose(values, [0.5, 1, 0, 0.5])
 
     def test_fit_recovers_the_precision_difference(self):
         generator = np.random.default_rng(0)
@@ -58,9 +54,6 @@ class PrecisionModelTests(unittest.TestCase):
         effect = fit['coefficients']['is_word']
         self.assertAlmostEqual(effect['estimate'], 0.3, delta=0.05)
         self.assertLess(effect['ci_low'], effect['ci_high'])
-        control = pm.index_size_control(parts, n_subsamples=3)
-        self.assertEqual(control['n_word_types'], 50)
-        self.assertAlmostEqual(control['mean'], 0.3, delta=0.08)
 
 
 if __name__ == '__main__':

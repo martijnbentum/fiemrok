@@ -5,10 +5,9 @@ pair similarity. The main outcome is cross-speaker precision@10: the
 query's same-speaker neighbours are removed from its saved neighbour list
 before the top 10 are scored, so types whose tokens come from few speakers
 gain nothing from speaker similarity. Ordinary precision@10 is reported
-alongside. Each dataset was searched in its own index, so is_word also
-includes differences in index size and density; a control shrinks the word
-index to the cross-boundary type count. Frequency is left out, as in the
-similarity model.
+alongside. Each dataset was searched in its own index; both hold the same
+number of types, and joint_retrieval controls for competitor density.
+Frequency is left out, as in the similarity model.
 '''
 
 import json
@@ -29,17 +28,15 @@ REFERENCE_COMPONENT = 'a'
 
 
 def run_precision_model(model='hubert', layer=9, pooling='mean',
-    n_bootstrap=200, n_subsamples=20, seed=0,
-    workspace=lv_locations.workspace, results=None, resamples=None,
-    keep_samples=False):
+    n_bootstrap=200, seed=0, workspace=lv_locations.workspace, results=None,
+    resamples=None, keep_samples=False):
     '''Fit the per-query precision model for one model, layer and pooling.
 
     model:         hubert or w2v
     layer:         3, 6, 9 or 12
     pooling:       center or mean
     n_bootstrap:   type resamples per dataset for confidence intervals
-    n_subsamples:  random word-type subsets for the index-size control
-    seed:          seed for the bootstrap and the subsets
+    seed:          bootstrap seed
     workspace:     validation workspace with the token features
     results:       folder with the neighbour results, also used for the
                    output in factor_models/; defaults to workspace
@@ -58,7 +55,6 @@ def run_precision_model(model='hubert', layer=9, pooling='mean',
             keep_samples=keep_samples)
     summary['by_length'] = word_effect_by_length(parts, n_bootstrap, seed,
         resamples, keep_samples)
-    summary['index_size'] = index_size_control(parts, n_subsamples, seed)
     path = lv_locations.precision_model_path(model, layer, pooling, results)
     fm._save_text(path, json.dumps(summary, indent=1))
     return summary
@@ -81,20 +77,17 @@ def load_queries(condition, model, layer, pooling,
         neighbours=neighbours, types=types)
 
 
-def precision(features, neighbours, cross_speaker=True, keep=None,
-    top_k=TOP_K):
+def precision(features, neighbours, cross_speaker=True, top_k=TOP_K):
     '''Return per-query precision over the first top_k eligible neighbours.
 
     features:       token feature table
     neighbours:     saved neighbour indices, one row per query
     cross_speaker:  skip neighbours from the query's own speaker
-    keep:           optional token mask; other tokens are skipped
     Returns precision and the number of neighbours scored per query; the
     precision is NaN where no neighbour was eligible.
     '''
     eligible = neighbours >= 0
     safe = np.where(eligible, neighbours, 0)
-    if keep is not None: eligible &= keep[safe]
     if cross_speaker:
         speakers = features['speaker']
         eligible &= speakers[safe] != speakers[:, None]
@@ -233,36 +226,6 @@ def word_effect_by_length(parts, n_bootstrap=200, seed=0, resamples=None,
     return result
 
 
-def index_size_control(parts, n_subsamples=20, seed=0):
-    '''Refit with the word index shrunk to the cross-boundary type count.
-
-    Each subset drops random word types; word precision is rescored from
-    the saved neighbours without the dropped tokens, and their queries are
-    left out. Returns the cross-speaker is_word estimate per subset.
-    '''
-    word = next(p for p in parts if p['condition'] == 'word')
-    other = next(p for p in parts if p['condition'] != 'word')
-    n_types, n_keep = word['types'].max() + 1, other['types'].max() + 1
-    design = joint_design(parts)
-    other_outcome = precision(other['features'], other['neighbours'])[0]
-    generator = np.random.default_rng(seed)
-    estimates = []
-    for _ in range(n_subsamples):
-        kept_types = np.zeros(n_types, dtype=bool)
-        kept_types[generator.choice(n_types, n_keep, replace=False)] = True
-        keep = kept_types[word['types']]
-        word_outcome = precision(word['features'], word['neighbours'],
-            keep=keep)[0]
-        outcome = np.concatenate([word_outcome, other_outcome])
-        rows = np.concatenate([keep, np.ones(len(other_outcome), bool)])
-        rows &= np.isfinite(outcome)
-        fit = _fit(design, outcome, parts, rows, 0, seed)
-        estimates.append(fit['coefficients']['is_word']['estimate'])
-    return dict(n_word_types=int(n_keep), estimates=estimates,
-        mean=float(np.mean(estimates)), min=float(np.min(estimates)),
-        max=float(np.max(estimates)))
-
-
 def format_summary(summary):
     '''Return a readable text summary of run_precision_model output.'''
     lines = [f"precision@10, {summary['model']} layer {summary['layer']} "
@@ -279,8 +242,4 @@ def format_summary(summary):
     for name, value in summary['by_length'].items():
         lines.append(f"  {name:6s} n={value['n']:7d} "
             f"{fm._interval(value['is_word'])}")
-    size = summary['index_size']
-    lines.append(f"index-size control ({size['n_word_types']} word types): "
-        f"is_word mean {size['mean']:+.4f} "
-        f"[{size['min']:+.4f}, {size['max']:+.4f}]")
     return '\n'.join(lines)
