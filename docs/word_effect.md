@@ -189,7 +189,11 @@ is smaller for same-speaker pairs, but still positive.
 
 Acoustic baseline: the same model on MFCC-DTW similarity. To compare
 measures, each is divided by its standard deviation over random
-different-type pairs:
+different-type pairs. The same-type gain in these units is the **same-type
+separation**: how far same-type pairs stand out from unrelated pairs,
+relative to how much unrelated pairs vary (similar to Glass's Δ, with the
+random pairs as control group and the difference taken from the model). It
+changes when the gain changes and when the spread of random pairs changes.
 
 | word effect (SD units) | different speakers | same speaker |
 |---|---|---|
