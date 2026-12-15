@@ -29,7 +29,7 @@ all original keys and identifiers; exclude existing markers. Deduplicate
 shared speakers without following their links into unselected recordings.
 Keep audio filenames unchanged. Use this material store for both datasets,
 all later metadata lookups, and new cross-boundary markers. The generic
-`phraser.copy_materials.copy_audio_materials(audio_keys, goal_store_root,
+`phraser.copy_audio_materials(audio_keys, goal_store_root,
 source_store)` operation is implemented in the sibling Phraser repository;
 pipeline integration uses build_local_phraser_store(components, language,
 source_store=None). The destination name is cgn_{components}_{language},
