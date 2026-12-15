@@ -23,3 +23,7 @@ lexicon100_phones_cgn/
 lexicon100_phones_cgn_hubert/
 lexicon100_syllables_cgn_hubert/
 svs_experiment_data/
+docs/SKETCH_word_effect_models.md
+scripts/audit_frame_leak.py
+scripts/audit_word_effect.py
+handoff_*.md
