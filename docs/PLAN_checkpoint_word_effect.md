@@ -424,7 +424,8 @@ check):
 | precision | `by_length` | `is_word` per group `2-3`, `4-5`, `6-7`, `8+` |
 
 Units: similarity-model series in SD units (main, because cosine scale
-changes over training) and in cosine units; precision series in
+changes over training) and in cosine units; the same-type gain in SD units
+is the same-type separation (`docs/word_effect.md`); precision series in
 precision units. `estimates_{p}.npz` stores, per series key,
 `estimate` (54) and `samples` (54 × 200, column b = bootstrap draw b at
 every step), and once `random_sd` (54, similarity model only; the SD-unit
@@ -433,7 +434,17 @@ precision series, `collect` stores per checkpoint and dataset the
 distribution of `n_scored` (counts for 0 to 10, from
 `precision_model.precision` on the saved neighbours), since the scored
 neighbours per query and the queries kept (`n_scored > 0`) can change
-over training; it is plotted with the precision curves.
+over training; it is plotted with the precision curves. `collect` also
+stores the mean cross-speaker precision@10 per dataset
+(`mean_precision_{c}`), plotted next to the word effect. The difference
+between the two means is the word advantage, without covariates.
+
+Figures: `cosine_similarity_{p}` and `precision_{p}` per pooling, and
+`similarity_and_precision` with both poolings together (mean solid, center
+dashed), which shows steps 100 to 100 000 on a log axis. That range was
+chosen after seeing the curves; the smoothing uses all checkpoints. Similarity is in SD units of random pairs. Where the word
+effect is drawn next to the scores it has its own axis on the right, three
+times finer, with zero at the same height.
 
 ### Per checkpoint
 

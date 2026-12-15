@@ -331,6 +331,13 @@ class WorkspaceTests(unittest.TestCase):
         self.assertTrue((np.diff(cosine) > 0).all())
         np.testing.assert_array_equal(data['n_scored_word'].sum(axis=1),
             len(self.tables['word']['label']))
+        path = lv_locations.precision_model_path('hubert', 9, 'mean',
+            lv_locations.checkpoint_dir('hubert', 1000, self.workspace))
+        means = json.loads(path.read_text())['cross_speaker'][
+            'mean_precision']
+        for condition in we.CONDITIONS:
+            self.assertEqual(data[f'mean_precision_{condition}'][3],
+                means[condition])
 
 
 class StepGraphTests(unittest.TestCase):

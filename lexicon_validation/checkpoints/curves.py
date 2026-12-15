@@ -43,10 +43,14 @@ MIN_VALID_SHARE = .9
 MIN_CONTRAST_DRAWS = 150
 CONTRASTS = (('same_type_x_is_word', 'same_type_words'),
     ('same_type_x_is_word', 'same_type'))
-FIGURES = ('word_effect', 'precision')
+FIGURES = ('cosine_similarity', 'precision')
+OVERVIEW = 'similarity_and_precision'
+OVERVIEW_STEPS = (100, 100_000)   # steps shown, the fits use all of them
 COLORS = ('#257de0', '#f47230', '#00b894', '#f2a600')
 LENGTH_COLORS = ('#84b9f3', '#519ced', '#2370cd', '#0f4a96')
 MARKERS = ('o', 's', '^', 'D')
+SIMILARITY_LABEL = 'same-type separation (SD of random pairs)'
+EFFECT_SCALE = 1 / 3   # range of the word-effect axis over the left axis
 
 
 # collecting the estimates
@@ -66,7 +70,8 @@ def output_paths(model, workspace=lv_locations.workspace):
             directory / f'learning_curves_d_{pooling}.json']
         paths += [directory / f'{name}_{pooling}.{suffix}'
             for name in FIGURES for suffix in ('png', 'pdf')]
-    return paths
+    return paths + [directory / f'{OVERVIEW}.{suffix}'
+        for suffix in ('png', 'pdf')]
 
 
 def series_key(source, fit, term, unit):
@@ -78,19 +83,23 @@ def collect(model, pooling, workspace=lv_locations.workspace):
 
     Saves and returns keys (one per series, see series_key), steps,
     estimates (series x steps), samples (series x steps x bootstrap),
-    random_sd (steps) and n_scored_{condition} (steps x 11): the number of
-    queries per count of scored cross-speaker neighbours.
+    random_sd (steps), mean_precision_{condition} (steps): the mean
+    cross-speaker precision@10 without covariates, and n_scored_{condition}
+    (steps x 11): the number of queries per count of scored cross-speaker
+    neighbours.
     '''
     rows = [_checkpoint_series(model, step, pooling, workspace)
         for step in CHECKPOINT_STEPS]
     keys = list(rows[0][0])
     arrays = dict(keys=np.array(keys), steps=np.array(CHECKPOINT_STEPS),
-        estimates=np.array([[series[key][0] for series, _ in rows]
+        estimates=np.array([[series[key][0] for series, *_ in rows]
             for key in keys]),
-        samples=np.array([[series[key][1] for series, _ in rows]
+        samples=np.array([[series[key][1] for series, *_ in rows]
             for key in keys]),
-        random_sd=np.array([random_sd for _, random_sd in rows]))
+        random_sd=np.array([random_sd for _, random_sd, _ in rows]))
     for condition in we.CONDITIONS:
+        arrays[f'mean_precision_{condition}'] = np.array(
+            [means[condition] for *_, means in rows])
         arrays[f'n_scored_{condition}'] = _count_scored(model, condition,
             pooling, workspace)
     fm._save_npz(estimates_path(model, pooling, workspace), arrays)
@@ -104,7 +113,8 @@ def load_estimates(model, pooling, workspace=lv_locations.workspace):
 
 
 def _checkpoint_series(model, step, pooling, workspace):
-    '''Return estimate and samples per series key, and the random SD.'''
+    '''Return estimate and samples per series key, the random SD and the
+    mean cross-speaker precision per dataset.'''
     root = lv_locations.checkpoint_dir(model, step, workspace)
     series = {}
     for check in WORD_EFFECT_FITS:
@@ -130,7 +140,8 @@ def _checkpoint_series(model, step, pooling, workspace):
         key = series_key('precision', 'by_length', f'is_word_{group}',
             'precision')
         series[key] = fit['is_word']['estimate'], fit['is_word_samples']
-    return series, summary['random_sd']
+    return (series, summary['random_sd'],
+        precision['cross_speaker']['mean_precision'])
 
 
 def _count_scored(model, condition, pooling, workspace):
@@ -377,7 +388,7 @@ def timing_contrast(x, first, second, name):
 def run(model, workspace=lv_locations.workspace):
     '''Collect the estimates, run A and D and plot, for both poolings.'''
     directory = lv_locations.training_curves_dir(model, workspace)
-    x = np.log10(CHECKPOINT_STEPS)
+    x, results = np.log10(CHECKPOINT_STEPS), {}
     for pooling in POOLINGS:
         data = collect(model, pooling, workspace)
         series = {str(key): (estimates, samples) for key, estimates, samples
@@ -394,8 +405,10 @@ def run(model, workspace=lv_locations.workspace):
         fm._save_text(directory / f'learning_curves_d_{pooling}.json',
             json.dumps(dict(series=fits, contrasts=_contrasts(x, fits))))
         plot_curves(model, pooling, data, curves, workspace)
+        results[pooling] = data, curves
         print(f'{pooling}: {len(series)} series over '
             f'{len(CHECKPOINT_STEPS)} checkpoints', flush=True)
+    plot_overview(model, results, workspace)
 
 
 def _main(term, unit='cosine'):
@@ -434,44 +447,119 @@ def plot_curves(model, pooling, data, curves,
     key = series_key
     lengths = [f'{low}+ phones' if high == np.inf else f'{low}-{high} phones'
         for low, high in we.LENGTH_GROUPS]
-    names = dict(same_type='same-type gain, cross-boundary',
-        same_type_words='same-type gain, words',
-        same_type_x_is_word='word effect')
+    names = dict(same_type='same-type separation, cross-boundary',
+        same_type_words='same-type separation, words')
     title = f'{model} layer {LAYER}, {pooling} pooling, over training'
 
     figure, axes = plt.subplots(1, 3, figsize=(16, 5),
         constrained_layout=True)
     _plot_panel(axes[0], curves, [(_main(term, 'sd'), label)
         for term, label in names.items()], COLORS,
-        'Same-type gain and word effect')
+        'Same-type separation and word effect')
+    _plot_effect(axes[0], curves, _main('same_type_x_is_word', 'sd'))
     _plot_panel(axes[1], curves, list(zip([_main(term, 'sd')
         for term in LENGTH_TERMS], lengths)), LENGTH_COLORS,
         'Word effect by length')
     _plot_panel(axes[2], curves, [(key('word_effect', check,
         'same_type_x_is_word', 'sd'), (check or 'main').replace('_', ' '))
         for check in WORD_EFFECT_FITS], COLORS, 'Word effect by model')
-    for ax in axes: ax.set_ylabel('gain (SD of random pairs)')
-    _save_figure(figure, title, directory / f'word_effect_{pooling}')
+    axes[0].set_ylabel(SIMILARITY_LABEL)
+    for ax in axes[1:]: ax.set_ylabel('word effect')
+    _save_figure(figure, title, directory / f'cosine_similarity_{pooling}')
 
-    figure, axes = plt.subplots(1, 4, figsize=(20, 5),
+    figure, axes = plt.subplots(1, 5, figsize=(25, 5),
         constrained_layout=True)
-    _plot_panel(axes[0], curves, [(key('precision', outcome, 'is_word',
+    _plot_mean_precision(axes[0], data, curves)
+    _plot_panel(axes[1], curves, [(key('precision', outcome, 'is_word',
         'precision'), outcome.replace('_', '-') + (' speakers'
         if outcome == 'all' else '')) for outcome in pm.OUTCOMES], COLORS,
         'Word effect in precision@10')
     groups = [k for k in curves if k.startswith('precision/by_length/')]
-    _plot_panel(axes[1], curves, list(zip(groups, lengths)), LENGTH_COLORS,
+    _plot_panel(axes[2], curves, list(zip(groups, lengths)), LENGTH_COLORS,
         'Word effect by length')
-    for ax in axes[:2]: ax.set_ylabel('is_word (precision@10)')
-    for ax, condition in zip(axes[2:], we.CONDITIONS):
+    for ax in axes[1:3]: ax.set_ylabel('word effect')
+    for ax, condition in zip(axes[3:], we.CONDITIONS):
         _plot_scored(ax, data, condition)
     _save_figure(figure, title, directory / f'precision_{pooling}')
     plt.close('all')
 
 
-def _plot_panel(ax, curves, series, colors, title):
+def plot_overview(model, results, workspace=lv_locations.workspace):
+    '''Plot similarity and precision side by side, both poolings together.
+
+    results: per pooling the collect output and the analysis_a output per
+             series key
+    Only OVERVIEW_STEPS are shown, where the measures change most. Lines
+    are smoothed over all checkpoints; points are checkpoint estimates.
+    Color and marker shape give the series. Mean pooling has solid lines and
+    filled markers, center pooling dashed lines and open markers.
+    '''
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+
+    figure, axes = plt.subplots(1, 2, figsize=(13, 5.5),
+        constrained_layout=True)
+    styles = dict(mean='-', center='--')
+    fills = dict(mean=None, center='white')
+    series = {pooling: _overview_series(*results[pooling])
+        for pooling in styles}
+    for index, ax in enumerate(axes):
+        right = ax.twinx()
+        for pooling, style in styles.items():
+            for (points, smooth), color, marker, axis in zip(
+                series[pooling][index], COLORS, MARKERS, (ax, ax, right)):
+                axis.plot(CHECKPOINT_STEPS, points, marker, color=color,
+                    ms=5.5, mew=1.2, mfc=fills[pooling] or color)
+                axis.plot(10 ** _grid(np.log10(CHECKPOINT_STEPS)), smooth,
+                    style, color=color, lw=1.8)
+        ax.axhline(0, color='grey', lw=.8)
+        _style_axis(ax, ('Cosine similarity',
+            'Precision@10, cross-speaker')[index])
+        ax.set_ylabel((SIMILARITY_LABEL, 'precision@10')[index])
+        ax.set_xlim(*OVERVIEW_STEPS)
+        ax.xaxis.set_major_locator(plt.LogLocator(subs=(1, 3)))
+        ax.xaxis.set_major_formatter('{x:,.0f}')
+        ax.grid(axis='x', color='#d5d5d5', lw=.8)
+        _style_effect_axis(ax, right)
+    handles = [plt.Line2D([], [], color=color, lw=1.8, ls=style,
+        marker=marker, ms=5.5, mew=1.2, mfc=fills[pooling] or color,
+        label=f'{label}, {pooling}') for label, color, marker in zip(
+        ('cross-boundary', 'words', 'word effect'), COLORS, MARKERS)
+        for pooling, style in styles.items()]
+    for ax in axes:
+        ax.legend(handles=handles, fontsize=9, loc='upper left',
+            handlelength=3.5, framealpha=1, edgecolor='none')
+    _save_figure(figure, f'{model} layer {LAYER}, over training',
+        lv_locations.training_curves_dir(model, workspace) / OVERVIEW)
+    plt.close('all')
+
+
+def _overview_series(data, curves):
+    '''Return points and smoothed curves for similarity and precision.
+
+    Each has cross-boundary, words and word effect, in that order.
+    '''
+    def saved(key):
+        curve = curves[key]
+        return curve['points']['estimate'], curve['smooth']['estimate']
+
+    x = np.log10(CHECKPOINT_STEPS)
+    similarity = [saved(_main(term, 'sd')) for term in ('same_type',
+        'same_type_words', 'same_type_x_is_word')]
+    precision = []
+    for condition in ('cross_boundary', 'word'):
+        means = data[f'mean_precision_{condition}']
+        to_grid = _smoothers(tuple(x))[smoothing_lambda(x, means)][1]
+        precision.append((means, to_grid @ means))
+    precision.append(saved(series_key('precision', 'cross_speaker',
+        'is_word', 'precision')))
+    return similarity, precision
+
+
+def _plot_panel(ax, curves, series, colors, title, markers=MARKERS):
     '''Draw the points and smoothed curves of a few series.'''
-    for (key, label), color, marker in zip(series, colors, MARKERS):
+    for (key, label), color, marker in zip(series, colors, markers):
         points, smooth = curves[key]['points'], curves[key]['smooth']
         grid = curves[key]['grid_steps']
         estimate, low, high = [np.array(points[name])
@@ -485,6 +573,24 @@ def _plot_panel(ax, curves, series, colors, title):
     ax.axhline(0, color='grey', lw=.8)
     ax.legend(frameon=False, fontsize=9, loc='upper left')
     _style_axis(ax, title)
+
+
+def _plot_mean_precision(ax, data, curves):
+    '''Draw the mean precision of both datasets and the word effect.
+
+    The means have no covariates, so their difference is the word
+    advantage, not the word effect.
+    '''
+    for condition, label, color, marker in zip(('cross_boundary', 'word'),
+        ('cross-boundary', 'words'), COLORS, MARKERS):
+        ax.plot(CHECKPOINT_STEPS, data[f'mean_precision_{condition}'],
+            color=color, lw=2, marker=marker, ms=4, label=label)
+    ax.axhline(0, color='grey', lw=.8)
+    ax.legend(frameon=False, fontsize=9, loc='upper left')
+    _style_axis(ax, 'Precision@10 and word effect, cross-speaker')
+    ax.set_ylabel('precision@10')
+    _plot_effect(ax, curves, series_key('precision', 'cross_speaker',
+        'is_word', 'precision'))
 
 
 def _plot_scored(ax, data, condition):
@@ -501,6 +607,30 @@ def _plot_scored(ax, data, condition):
     ax.set_ylabel('share of queries')
     ax.legend(frameon=False, fontsize=9, title='neighbours scored')
     _style_axis(ax, f'Other-speaker neighbours, {condition.replace("_", "-")}')
+
+
+def _plot_effect(ax, curves, key):
+    '''Draw the word effect on its own axis at the right of a panel.'''
+    right = ax.twinx()
+    _plot_panel(right, curves, [(key, 'word effect')], COLORS[2:], '',
+        MARKERS[2:])
+    handles = [handle for axis in (ax, right)
+        for handle in axis.get_legend_handles_labels()[0]]
+    right.get_legend().remove()
+    ax.legend(handles=handles, frameon=False, fontsize=9, loc='upper left')
+    _style_effect_axis(ax, right)
+
+
+def _style_effect_axis(ax, right):
+    '''Give the word effect a finer scale with zero at the same height.'''
+    top = ax.get_ylim()[1]
+    ax.set_ylim(-.1 * top, top)
+    right.set_ylim(-.1 * top * EFFECT_SCALE, top * EFFECT_SCALE)
+    right.grid(False)
+    right.set_ylabel('word effect', color=COLORS[2])
+    right.tick_params(axis='y', colors=COLORS[2])
+    for side in ('top', 'left'): right.spines[side].set_visible(False)
+    right.spines['right'].set(visible=True, color=COLORS[2])
 
 
 def _style_axis(ax, title):
