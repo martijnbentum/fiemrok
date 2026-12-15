@@ -300,10 +300,6 @@ in `vectors.py`.
   `mean_precision`, `is_word` and, with `keep_samples`,
   `is_word_samples` (200 values); `run_precision_model` passes both to
   it.
-- `index_size_control` unchanged. With 4 646 types in both datasets it
-  keeps every word type, so its 20 subsets all refit the main
-  cross-speaker model *(checked in code; data checked)*; it is kept for
-  format parity and is not analysed over training.
 - Precision is a rank measure, so it is not rescaled.
 
 ### `checkpoints/curves.py` (new)
