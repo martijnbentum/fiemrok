@@ -199,8 +199,6 @@ run folder):
   twice). Each step logs its peak resident memory
   (`VmHWM` in `/proc/{pid}/status`; not `VmPeak`, which counts LMDB
   mappings); the estimates are revised from those logs after the run;
-- an `exclusive` step waits until no other CPU step runs, and nothing
-  else starts until it ends (no step uses this at present);
 - publishes each GPU job at most once per run: when its inputs are
   complete and `dispatch/{id}` does not exist, it writes `dispatch/{id}`,
   then `queue/{id}.tmp`, then renames that to `queue/{id}.job`. Only the
@@ -310,7 +308,7 @@ With fake step functions, no GPU or corpus: dependency order; skipping
 complete steps; deleting outputs of incomplete steps but never the shared
 files; samples failure rebuilds materials; emb store without a registered
 model is recreated; stop on failure (driver and worker); a claim made
-after `stop` is returned; an exclusive step runs alone; heavy-step limit; two
+after `stop` is returned; heavy-step limit; two
 workers never share a job; lost rename; `reset` requeues claims and
 clears control files; with a fake clock, the watchdog fails a claim
 without status 10 minutes after first seen and a stale heartbeat, and

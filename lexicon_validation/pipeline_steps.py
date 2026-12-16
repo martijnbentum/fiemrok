@@ -26,8 +26,7 @@ MAX_OFFSET = 100
 @dataclass
 class Step:
     '''One unit of work in the rerun.
-    resource: one_thread, light, heavy, joint (CPU) or gpu; exclusive runs
-    alone on the driver host
+    resource: one_thread, light, heavy, joint (CPU) or gpu
     keep:     paths under outputs that are never deleted (shared files)
     '''
     id: str

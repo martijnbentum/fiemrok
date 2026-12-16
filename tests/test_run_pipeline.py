@@ -39,7 +39,7 @@ FAKE_STEPS = textwrap.dedent('''
     def build_steps():
         specs = [('a', (), 'heavy'), ('g1', ('a',), 'gpu'),
             ('g2', ('a',), 'gpu'), ('b', ('g1', 'g2'), 'one_thread'),
-            ('x', ('a',), 'exclusive')]
+            ('x', ('a',), 'light')]
         return {name: Step(name, needs, resource, _writer(name),
             _outputs(name), _check(name)) for name, needs, resource in specs}
 ''')
@@ -136,14 +136,10 @@ class RunPipelineTests(unittest.TestCase):
         driver = rp.Driver(self.run_dir)
         steps = driver.steps
         fake = lambda: None
-        driver.running = {'x': fake}
-        self.assertFalse(driver._admit(steps['a']))
         driver.running = {'a': fake}
-        self.assertFalse(driver._admit(steps['x']))
         driver.config['max_heavy'] = 1
         self.assertFalse(driver._admit(steps['a']))
         driver.running = {}
-        self.assertTrue(driver._admit(steps['x']))
         driver.config['budget_gb'] = 1
         self.assertFalse(driver._admit(steps['b']))
 

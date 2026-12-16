@@ -28,7 +28,7 @@ DEFAULTS = dict(poll_seconds=30, heartbeat_seconds=60, stale_seconds=600,
     worker_poll_seconds=60, max_one_thread=16, max_heavy=2, budget_gb=350,
     commit_margin_gb=0)
 RESERVE_GB = dict(one_thread=8, light=8, heavy=60, joint=40)
-THREADS = dict(one_thread=1, light=4, heavy=8, joint=8, exclusive=1, gpu=4)
+THREADS = dict(one_thread=1, light=4, heavy=8, joint=8, gpu=4)
 PACKAGES = ('phraser', 'echoframe', 'dutch-text-clean', 'syllabifier',
     'to-vector', 'speech-vector-search', 'torch', 'transformers')
 DEFAULT_STEPS = 'lexicon_validation.pipeline_steps:build_steps'
@@ -313,8 +313,6 @@ class Driver:
     def _admit(self, step):
         '''Concurrency and memory rules for starting one CPU step.'''
         resources = [self.steps[s].resource for s in self.running]
-        if 'exclusive' in resources: return False
-        if step.resource == 'exclusive': return not resources
         if step.resource == 'one_thread':
             if resources.count('one_thread') >= self.config['max_one_thread']:
                 return False
