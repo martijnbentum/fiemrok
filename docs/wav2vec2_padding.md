@@ -61,3 +61,36 @@ types instead of 428, individual neighbour lists may change more (inferred).
 
 Scripts, vectors and logs: `mistmane:/scratch/mbentum/audit_sorted_gpu/`
 (layer 9) and its `layer6/` folder (`neigh.py`, `neigh.log`).
+
+## HuBERT, subset400, layer 9 (checked)
+
+Why padding can matter at all:
+
+- Both checkpoints use `feat_extract_norm: group`: the first conv layer
+  normalises each channel over the whole padded time axis, so an item's
+  vector can depend on the longest item in its batch (inferred, not
+  isolated). The attention mask is passed, so normalisation of the input
+  and attention ignore the padding.
+- Batches followed selection order, and word keys are sorted by label, so
+  a batch of 32 is roughly the 31 tokens of one type: same-type tokens
+  share their distortion.
+
+All 26 536 items re-extracted unpadded (batch 1). A replica of the
+production batching reproduces the stored vectors exactly, so the
+comparison isolates padding.
+
+- Cosine old vs unpadded: median 0.99997, minimum 0.945 (mean pooling) and
+  0.081 (center); 1 mean and 16 center vectors below 0.95.
+- Word effect of the archived similarity model
+  ([archived_word_effect_models.md](archived_word_effect_models.md)),
+  old vs unpadded: mean +0.0740 vs +0.0742, center +0.0885 vs +0.0887;
+  every length-group term within 0.001. Mean same-type cosine within
+  0.0002.
+- Sorted batch 32 vs unpadded: minimum cosine 0.998 (mean) and 0.999
+  (center) at checkpoint 200 000, 0.998 and 0.994 at step 1; word-effect
+  terms within 0.0002.
+- Speed on a V100: batch 1 about 35 items/s, sorted batch 32 about 74.
+
+Scripts and logs: `mistmane:/scratch/mbentum/audit_padding/`
+(`ckpt_extract.py`, `ckpt_compare.py`, `ckpt_compare_200000.log`,
+`ckpt_compare_1.log`).
