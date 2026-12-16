@@ -1,6 +1,9 @@
 # Word effect over HuBERT training checkpoints
 
-> **Status: implemented, not yet run.** Tags: *(checked)* = verified against
+> **Status: to be rebuilt.** The code this plan describes (the `checkpoints`
+> package, pair similarity and precision models) is deleted; the plan must
+> be rebuilt on the query-level main models
+> ([PLAN_word_effect_models.md](PLAN_word_effect_models.md)). Tags: *(checked)* = verified against
 > code or the remote workspace; *(inferred)* = expected, not verified.
 
 ## Goal

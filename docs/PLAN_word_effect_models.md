@@ -1,8 +1,9 @@
 # Word effect: main models
 
-> **Status: proposal, not implemented.** It replaces the main models in
-> [word_effect.md](word_effect.md) (pair similarity model in
-> `word_effect.py`, per-query precision model in `precision_model.py`).
+> **Status: implemented** (`lexicon_validation/main_models.py`,
+> `lexicon_validation/r/fit_main_models.R`; pipeline step `main_models`).
+> Definitions and datasets in [word_effect.md](word_effect.md); results in
+> [word_effect_main_results.md](word_effect_main_results.md).
 > Tags: *(checked)* = counted on the 2026-12-09 run (HuBERT layer 9, mean
 > pooling); *(inferred)* = expected, not verified.
 

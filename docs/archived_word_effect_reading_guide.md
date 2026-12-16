@@ -1,4 +1,7 @@
-# Reading the word-effect models
+# Archived: reading the word-effect models
+
+> **Archived.** Guide to the pair similarity and per-query precision
+> models, whose code is deleted (tag `word-effect-pair-model`).
 
 A plain guide to the two model families behind the word effect and how to
 read their numbers. The definitions and decisions are in

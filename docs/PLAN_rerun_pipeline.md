@@ -48,10 +48,9 @@ frame offsets and material store are deleted.
    samples opens the material store read-only first, so echoframe's
    registry, which calls `phraser.Store(path)`, reuses that open
    instance (one Store per path per process).
-3. `mfcc_dtw.py` and `inventory.py` (maintenance folder only) move into
-   `lexicon_validation/mfcc_baseline.py` and
+3. `inventory.py` (maintenance folder only) moves into
    `lexicon_validation/inventory_reports.py` with the inputs and outputs
-   in the step table. The MFCC worker count (24) and 1 BLAS thread stay.
+   in the step table.
 4. `lexicon_validation/run_pipeline.py`: the driver, GPU worker, `init`,
    `status` and `reset` below, with tests.
 
@@ -75,12 +74,8 @@ layer 9. Indexes and neighbours: both models, both conditions, layers 3,
 | neighbours:{m}:{c}:{l}:{p} (32) | `retrieval_evaluation.export_neighbours(model_name=m, layer=l, pooling=p, condition=c, top_k=30, batch_size=512)` | index of the same key | `neighbour_results_path(m, c, l, p)` | CPU, 1 thread |
 | offsets:{m}:{c}:{p} (8) | `frame_offset_evaluation.evaluate_selection(m, l, p, c, lv_locations.frame_offset_path(m, c, l, p, W), gpu=True, max_offset=100, base_collar_ms=2000, batch_size=32)` | index:{m}:{c}:{l}:{p}, features:{c} | that path | **GPU**, 0.5-1.5 h |
 | cross:{m}:{p} (4) | `frame_offset_evaluation.evaluate_cross_selection(m, l, p, lv_locations.cross_frame_offset_path(m, l, p, W), gpu=True, max_offset=100, base_collar_ms=2000, batch_size=32)` | index:{m}:word:{l}:{p}, features:cross_boundary, key fix | that path | **GPU**, 3.5-7.7 h |
-| pairs:{c} (2) | `factor_models.run_pair_models(c, 'hubert', 9, 'mean')`, then `'center'` | neighbours and index hubert:{c}:9:{mean,center}, features:{c}, frequencies | `pair_sample_path(c)`, `pair_model_path(...)` for both poolings | CPU heavy, ~10 min |
-| word_effect:{p} (2) | `word_effect.run_word_effect_model('hubert', 9, p, checks=word_effect.CHECKS)` | pairs:word, pairs:cross_boundary | `word_effect_path(...)` main and one per check | CPU heavy, ~15 min |
-| mfcc_dtw | `mfcc_baseline.run(W)` | pairs:word, pairs:cross_boundary | `factor_models/mfcc_dtw_cmn_{c}.npz`, `word_effect_mfcc_dtw_cmn.json` | CPU, exclusive, ~1 h |
-| precision:{p} (2) | `precision_model.run_precision_model('hubert', 9, p)` | neighbours:hubert:{word,cross_boundary}:9:{p}, features | `precision_model_path(...)` | CPU light, ~2 min |
-| joint:{p} (2) | `joint_retrieval.run_joint_precision_model('hubert', 9, p)` | neighbours and index hubert:{word,cross_boundary}:9:{p}, features | `joint_neighbours_path`, `joint_precision_path` | CPU heavy, ~10 min |
-| homophones:{p} (2) | `homophone_control.run_homophone_control('hubert', 9, p)` | pairs:word, pairs:cross_boundary, joint:{p} | `homophone_control_path` | CPU heavy, ~10 min |
+| joint:{p} (2) | `main_models.build_joint_neighbours('hubert', 9, p)` | neighbours and index hubert:{word,cross_boundary}:9:{p} | `joint_neighbours_path` | CPU heavy, ~10 min |
+| main_models:{p} (2) | `main_models.run_main_models('hubert', 9, p)` | neighbours:hubert:{word,cross_boundary}:9:{p}, features:{word,cross_boundary}, joint:{p} | `query_table_path(...)`, `main_models_path(...)` | CPU light, not timed |
 | figures:{m} (2) | in this order: `frame_offset_plots.plot_frame_offsets(m, 'word', l)`, `plot_frame_offsets(m, 'cross_boundary', l)`, `plot_word_competition(m, l)` | offsets:{m}:*:*, cross:{m}:*, features | curves under `frame_offset_curves/`, `figures/*` | CPU heavy, ~1.5 h |
 
 `n` is the selected type count, read from the saved selection. The three
@@ -112,10 +107,10 @@ child has passed its checks and exited:
   cross-boundary sequence counts and the cross-boundary string counts.
 - features: rows equal the selection size and the selection fingerprint
   matches; adjacency the same.
-- pairs, word_effect, precision, homophones, mfcc_dtw: the listed files
-  exist and load (JSON parses, npz opens).
-- joint: as above; joint neighbour rows equal the word plus marker
-  selection sizes.
+- joint: the joint neighbour file loads; its rows equal the word plus
+  marker selection sizes.
+- main_models: both files exist; the JSON holds the outcomes gain,
+  precision and precision_joint.
 - inventory: the listed files exist; `sample(n_tokens=31, random_seed=0)`
   on the saved inventory reproduces the saved word keys.
 - figures (cleanup deletes only these files and the curve caches
@@ -162,8 +157,7 @@ Exceptions:
   rebuilt.
 - Shared files are never deleted by a step: the per-condition token
   mapping (`neighbour_mapping_path`, created once and checked against the
-  selection by every neighbour and offset job) and the pair samples
-  (owned by `pairs:{c}`, which runs both poolings).
+  selection by every neighbour and offset job).
 
 ### LMDB stores on /vol
 
@@ -193,12 +187,11 @@ run folder):
 - walks the step graph; a step starts when all its inputs are complete;
 - runs CPU steps as subprocesses with 1 BLAS/OMP thread for index and
   neighbour steps; at most 16 one-thread steps and at most two heavy steps
-  run at once (heavy: samples, inventory, frequencies, features, pairs,
-  word_effect, joint, homophones, figures; the largest, samples, used
+  run at once (heavy: samples, inventory, frequencies, features, joint,
+  figures; the largest, samples, used
   about 45 GB);
 - memory: each CPU step class reserves a peak estimate (one-thread
-  index/neighbour 8 GB, joint 40 GB, other heavy steps 60 GB, mfcc_dtw
-  the whole budget). The driver starts a step only when the reservations
+  index/neighbour 8 GB, joint 40 GB, other heavy steps 60 GB). The driver starts a step only when the reservations
   of running steps plus the new one stay within 350 GB of the 507 GB
   CommitLimit, and only when the current `Committed_AS` (from
   `/proc/meminfo`) plus the reservations of all running steps plus the new
@@ -206,9 +199,8 @@ run folder):
   twice). Each step logs its peak resident memory
   (`VmHWM` in `/proc/{pid}/status`; not `VmPeak`, which counts LMDB
   mappings); the estimates are revised from those logs after the run;
-- `mfcc_dtw` waits until no other CPU step runs, and nothing else starts
-  until it ends (strict overcommit on fancypants, CommitLimit about
-  507 GB);
+- an `exclusive` step waits until no other CPU step runs, and nothing
+  else starts until it ends (no step uses this at present);
 - publishes each GPU job at most once per run: when its inputs are
   complete and `dispatch/{id}` does not exist, it writes `dispatch/{id}`,
   then `queue/{id}.tmp`, then renames that to `queue/{id}.job`. Only the
@@ -318,7 +310,7 @@ With fake step functions, no GPU or corpus: dependency order; skipping
 complete steps; deleting outputs of incomplete steps but never the shared
 files; samples failure rebuilds materials; emb store without a registered
 model is recreated; stop on failure (driver and worker); a claim made
-after `stop` is returned; mfcc_dtw exclusive; heavy-step limit; two
+after `stop` is returned; an exclusive step runs alone; heavy-step limit; two
 workers never share a job; lost rename; `reset` requeues claims and
 clears control files; with a fake clock, the watchdog fails a claim
 without status 10 minutes after first seen and a stale heartbeat, and
