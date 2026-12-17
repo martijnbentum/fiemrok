@@ -1,0 +1,137 @@
+# Word effect: secondary analyses, phone distance
+
+> **Status: proposal, not implemented.** Secondary analyses of the main
+> models in [PLAN_word_effect_models.md](PLAN_word_effect_models.md);
+> main results in [word_effect_main_results.md](word_effect_main_results.md).
+> Each analysis adds terms to the main models on the same query rows and
+> reports the change in `is_word` together with the new terms.
+
+## Distance measures
+
+- **Phone distance**: Levenshtein distance between two phone strings, each
+  phone one symbol; substitution, insertion and deletion cost 1
+  (`pair_features.phone_edit_distance`).
+- **Feature distance**: the same edit distance with substitution cost equal
+  to the share of distinctive features in which the two phones differ;
+  insertion and deletion cost 1 (`pair_features.feature_edit_distance`).
+  A substitution of similar phones (/t/ for /d/) costs less than 1, so
+  feature distance is never larger than phone distance. Every phone has
+  a feature vector; there is no fallback cost.
+
+Phone strings come from the token features (`phones`).
+
+## 1. Competitor distance (precision)
+
+Per query: the mean distance between its phone string and the 10 nearest
+tokens of other types from other speakers in its own dataset, once with
+phone distance and once with feature distance. Precision@10 scores only
+neighbours from other speakers, so these are the competitors that can take
+top-10 slots. The pool is all such tokens in the dataset, not the saved
+retrieval neighbours. A low value means a crowded query.
+
+```
+precision ~ is_word + component + competitor_distance + (1 | type) + (1 | speaker)
+```
+
+- `competitor_distance` is centred.
+- k = 10 matches the nominal precision@10 cutoff. A close cb type has 31
+  tokens with one phone string, so the 10 nearest tokens often come from
+  one or two competitor types.
+- Word homophones lie at distance 0 and count as competitors, which they
+  are in retrieval; distinct cb types always differ by at least one phone.
+
+Prediction: a positive `competitor_distance` slope (fewer close
+competitors, higher precision). In the adjusted fit, `is_word` is the
+word/cb contrast at equal competitor distance and component. Reported:
+the change in `is_word` from the main model with each distance measure,
+the `competitor_distance` slope, the mean competitor distance for word and
+cb queries, and the correlation of `competitor_distance` with phone count
+(edit distance grows with length difference, so the slope may partly
+reflect length). Gain is not part of this analysis.
+
+For word queries, `competitor_distance` mixes crowding with pronunciation
+variants: a variant token can lie closer to or further from other types
+than its type's usual form. This analysis does not separate the two. The
+`is_word` change is an adjusted association, not a share of the word
+effect.
+
+## 2. Baseline distance (gain)
+
+Per query: the mean normalised distance between its phone string and all
+tokens of other types from other speakers in its dataset (no sample), the
+same set as the gain baseline.
+
+Gain is the mean similarity to the other tokens of the same type from
+other speakers minus the mean similarity to the tokens of other types from
+other speakers (the baseline). Prediction: a positive `baseline_distance`
+slope, consistent with a query that is phonologically close to many other
+types having a higher baseline and so a lower gain. The fit shows an
+association with gain, not which of its two parts carries it: a positive
+slope can also come from a higher similarity to the other tokens of the
+same type.
+
+```
+gain ~ is_word + component + baseline_distance + (1 | type) + (1 | speaker)
+```
+
+- Distance is the edit cost divided by the phone count of the longer
+  string (0 for identical strings, at most 1). The baseline averages over
+  tokens of every length, so raw edit counts would partly measure length
+  differences; competitor distance stays raw because its 10 nearest
+  tokens are expected to be of similar length.
+
+The fit tests whether `baseline_distance` is associated with gain and how
+`is_word` changes after adjustment. The mean baseline distance for word
+and cb queries shows whether words and cb items differ in how typical
+their phone strings are within their dataset (a short average distance to
+the tokens of other types). Reported: the change in `is_word` from the
+main model with each distance measure, the `baseline_distance` slope, the
+mean baseline distance for word and cb queries, and the correlation of
+`baseline_distance` with phone count.
+
+## Computation
+
+- Levenshtein in numba over integer phone codes (numba is in the env;
+  rapidfuzz is not). Feature distance uses a precomputed phone × phone
+  substitution-cost matrix from the feature vectors.
+- Distances are computed one query string at a time: one row of
+  distances to all distinct strings in the dataset, shared by all queries
+  with that string and by both analyses, then discarded. Rows are
+  independent and can run in parallel.
+- Eligible token count of a candidate string for a query: all tokens -
+  same type - same speaker + same type and speaker, as in
+  `main_models.gain`.
+- Competitor distance: per query, eligible tokens are taken from the
+  smallest distance in the row up until 10 tokens are reached. Ties at the
+  cutoff need no tie-break, because tied tokens add the same distance.
+- Baseline distance: per query, the mean over the row weighted by the
+  eligible token counts.
+
+## Fitting
+
+- For each outcome, the main and adjusted fits use one shared row mask
+  (rows with a non-missing outcome); distance columns are centred on
+  those rows.
+- A query with fewer than 10 eligible competitors or an empty baseline
+  pool is an error, not a dropped row.
+- Check: for HuBERT layer 9 with mean and center pooling, the refitted
+  main model reproduces the published row counts and `is_word` estimates
+  in `word_effect_main_results.md`.
+
+## Code
+
+Kept separate from the main models; `main_models.py`,
+`r/fit_main_models.R` and `pair_features.py` stay unchanged.
+
+- `lexicon_validation/phone_distances.py`: numba edit distance over
+  integer phone codes, the feature-cost matrix, and `competitor_distance`
+  and `baseline_distance` per query.
+- `lexicon_validation/secondary_models.py`: query rows from
+  `main_models.load_queries`, `precision` and `gain`; adds the distance
+  columns in result order; own CSV writer; output to
+  `<workspace>/secondary_models/`.
+- `lexicon_validation/r/fit_secondary_models.R`: the main and adjusted
+  fits on the shared row mask, with the settings of `fit_main_models.R`.
+- Tests: numba distances against `pair_features` on known phones; a
+  missing feature vector fails; both measures against brute force on a
+  small case with speaker exclusion, homophones and a tie at the cutoff.
