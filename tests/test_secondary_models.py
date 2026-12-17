@@ -78,25 +78,32 @@ class QueryTableTests(unittest.TestCase):
 @unittest.skipUnless(r_ready(), 'Rscript with lme4, data.table, jsonlite')
 class RFitTests(unittest.TestCase):
     def test_fit_recovers_planted_effects(self):
+        # each column gets its own planted slope (two of them 0), so a fit
+        # on the wrong column fails
         generator = np.random.default_rng(3)
-        n_types, n_tokens, effect, slope = 60, 10, 0.05, 0.02
+        n_types, n_tokens, effect = 300, 8, 0.05
+        slopes = dict(competitor_phone=0.05, competitor_feature=0.,
+            baseline_phone=0.08, baseline_feature=0.)
         rows = 2 * n_types * n_tokens
         is_word = np.repeat([1, 0], n_types * n_tokens)
         types = np.repeat(np.arange(2 * n_types), n_tokens)
         speakers = generator.integers(30, size=rows)
-        distance = generator.normal(1.5, 0.8, 2 * n_types)[types]
-        outcome = (0.2 + effect * is_word + slope * distance
-            + generator.normal(0, 0.02, 2 * n_types)[types]
-            + generator.normal(0, 0.03, rows))
+        distances = {name: generator.normal(1.5, 1., 2 * n_types)[types]
+            for name in slopes}
+        def outcome(names):
+            planted = sum(slopes[n] * distances[n] for n in names)
+            return (0.2 + effect * is_word + planted
+                + generator.normal(0, 0.005, 2 * n_types)[types]
+                + generator.normal(0, 0.03, rows))
         table = dict(dataset=np.where(is_word == 1, 'word', 'cross_boundary'),
             is_word=is_word, type=np.array([f't{t}' for t in types]),
             speaker=np.array([f's{s}' for s in speakers]),
             component=np.array(['a', 'k'])[generator.integers(2, size=rows)],
             phraser_key=np.arange(rows).astype(str),
-            n_phones=generator.integers(2, 9, rows), gain=outcome.copy(),
-            precision=outcome.copy(), n_scored=np.full(rows, 10),
-            competitor_phone=distance, competitor_feature=distance,
-            baseline_phone=distance, baseline_feature=distance)
+            n_phones=generator.integers(2, 9, rows),
+            gain=outcome(['baseline_phone', 'baseline_feature']),
+            precision=outcome(['competitor_phone', 'competitor_feature']),
+            n_scored=np.full(rows, 10), **distances)
         table['precision'][0] = np.nan
         with tempfile.TemporaryDirectory() as directory:
             table_path = Path(directory) / 'queries.csv'
@@ -105,18 +112,17 @@ class RFitTests(unittest.TestCase):
         for outcome_name, term in sm.FITS:
             result = summary[f'{outcome_name}~{term}']
             value = result['adjusted']['term']
-            self.assertLess(value['ci_low'], slope)
-            self.assertGreater(value['ci_high'], slope)
+            self.assertLess(value['ci_low'], slopes[term], term)
+            self.assertGreater(value['ci_high'], slopes[term], term)
             self.assertAlmostEqual(result['is_word_change'],
                 result['adjusted']['is_word']['estimate']
                 - result['main']['is_word']['estimate'])
+            rows_used = ~np.isnan(table[outcome_name]) & (is_word == 1)
             self.assertAlmostEqual(result['term_mean']['word'],
-                distance[is_word == 1][1 if outcome_name == 'precision'
-                    else 0:].mean())
+                distances[term][rows_used].mean())
         self.assertEqual(summary['precision~competitor_phone']['n'],
             rows - 1)
         self.assertEqual(summary['gain~baseline_phone']['n'], rows)
-
 
 if __name__ == '__main__':
     unittest.main()
