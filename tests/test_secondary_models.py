@@ -28,7 +28,7 @@ def with_phones(part, generator):
         generator.integers(2, 6))) for _ in range(n_types)])
     f['phones'] = strings[part['types']]
     f['n_phones'] = np.array([len(s.split()) for s in f['phones']])
-    f['phraser_key'] = np.array([f"{part['condition']}-{i}"
+    f['phraser_key'] = np.array([bytes([200, i % 256, i // 256])
         for i in range(len(part['types']))])
     return part
 
@@ -65,6 +65,11 @@ class QueryTableTests(unittest.TestCase):
         distances = phone_distances.query_distances(f)
         for name, values in distances.items():
             np.testing.assert_allclose(table[name][:480], values)
+
+    def test_phraser_key_is_written_as_hex(self):
+        table = self.table()
+        self.assertEqual(bytes.fromhex(table['phraser_key'][1]),
+            self.parts['word']['features']['phraser_key'][1])
 
     def test_save_table_writes_all_columns(self):
         table = self.table()

@@ -74,7 +74,7 @@ def _part_columns(part):
         type=np.char.add(f"{part['condition']}:", f['label'].astype(str)),
         speaker=f['speaker'].astype(str),
         component=f['component'].astype(str),
-        phraser_key=np.asarray(f['phraser_key']).astype(str),
+        phraser_key=np.array([key.hex() for key in f['phraser_key']]),
         n_phones=np.asarray(f['n_phones']),
         gain=main_models.gain(part['vectors'], part['types'], f['speaker']),
         precision=precision, n_scored=n_scored)
