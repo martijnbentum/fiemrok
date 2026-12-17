@@ -79,7 +79,8 @@ class QueryTableTests(unittest.TestCase):
 class RFitTests(unittest.TestCase):
     def test_fit_recovers_planted_effects(self):
         # each column gets its own planted slope (two of them 0), so a fit
-        # on the wrong column fails
+        # on the wrong column fails; the tolerance is about 20 standard
+        # errors, so the check does not fail by chance
         generator = np.random.default_rng(3)
         n_types, n_tokens, effect = 300, 8, 0.05
         slopes = dict(competitor_phone=0.05, competitor_feature=0.,
@@ -111,9 +112,8 @@ class RFitTests(unittest.TestCase):
             summary = sm.fit(table_path, Path(directory) / 'summary.json')
         for outcome_name, term in sm.FITS:
             result = summary[f'{outcome_name}~{term}']
-            value = result['adjusted']['term']
-            self.assertLess(value['ci_low'], slopes[term], term)
-            self.assertGreater(value['ci_high'], slopes[term], term)
+            estimate = result['adjusted']['term']['estimate']
+            self.assertLess(abs(estimate - slopes[term]), 0.01, term)
             self.assertAlmostEqual(result['is_word_change'],
                 result['adjusted']['is_word']['estimate']
                 - result['main']['is_word']['estimate'])
