@@ -98,6 +98,25 @@ def main_models_path(model, layer, pooling, workspace=workspace):
     return Path(workspace) / 'results' / 'main' / name
 
 
+def phone_distance_table_path(model, layer, pooling, workspace=workspace):
+    '''Return the per-query table of the phone-distance controls.'''
+    _index_condition(model, 'word', layer, pooling)
+    name = f'queries_{model}_layer{layer:02d}_{pooling}.csv'
+    return phone_distance_directory(workspace) / name
+
+
+def phone_distance_models_path(model, layer, pooling, workspace=workspace):
+    '''Return the summary of the phone-distance control models.'''
+    _index_condition(model, 'word', layer, pooling)
+    name = f'phone_distance_{model}_layer{layer:02d}_{pooling}.json'
+    return phone_distance_directory(workspace) / name
+
+
+def phone_distance_directory(workspace=workspace):
+    '''Return the output folder of the phone-distance controls.'''
+    return Path(workspace) / 'results' / 'controls' / 'phone_distance'
+
+
 def store_path(model, condition, n_types, workspace=workspace):
     '''Name a store using its model, dataset, and actual type count.'''
     if model not in ('w2v', 'hubert'):
