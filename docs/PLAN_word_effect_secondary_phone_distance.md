@@ -126,7 +126,10 @@ mean baseline distance for word and cb queries, and the correlation of
 ## Code
 
 Kept separate from the main models; `main_models.py`,
-`r/fit_main_models.R` and `pair_features.py` stay unchanged.
+`r/fit_main_models.R` and `pair_features.py` stay unchanged. Additions
+only: new modules, tests and a path function in `lv_locations.py`;
+existing main-model code, `results/main/` and the existing tests stay
+unchanged, and `tests/test_main_models.py` passes.
 
 - `lexicon_validation/phone_distances.py`: numba edit distance over
   integer phone codes, the feature-cost matrix, and `competitor_distance`
