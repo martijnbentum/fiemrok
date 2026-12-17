@@ -4,7 +4,8 @@
 > models in [PLAN_word_effect_models.md](PLAN_word_effect_models.md);
 > main results in [word_effect_main_results.md](word_effect_main_results.md).
 > Each analysis adds terms to the main models on the same query rows and
-> reports the change in `is_word` together with the new terms.
+> reports the change in `is_word` together with the new terms. Run on the
+> configurations of the main results.
 
 ## Distance measures
 
@@ -94,29 +95,33 @@ mean baseline distance for word and cb queries, and the correlation of
 - Levenshtein in numba over integer phone codes (numba is in the env;
   rapidfuzz is not). Feature distance uses a precomputed phone × phone
   substitution-cost matrix from the feature vectors.
-- Distances are computed one query string at a time: one row of
-  distances to all distinct strings in the dataset, shared by all queries
-  with that string and by both analyses, then discarded. Rows are
-  independent and can run in parallel.
+- Distances are computed one query string at a time and per distance
+  measure: one row of distances to all distinct strings in the dataset,
+  shared by all queries with that string and by both analyses, then
+  discarded. The two measures can rank strings differently, so each has
+  its own row. Rows are independent and can run in parallel.
 - Eligible token count of a candidate string for a query: all tokens -
   same type - same speaker + same type and speaker, as in
   `main_models.gain`.
 - Competitor distance: per query, eligible tokens are taken from the
   smallest distance in the row up until 10 tokens are reached. Ties at the
   cutoff need no tie-break, because tied tokens add the same distance.
-- Baseline distance: per query, the mean over the row weighted by the
-  eligible token counts.
+- Baseline distance: per query, each distance in the row is divided by
+  the phone count of the longer of the two strings, then averaged with
+  the eligible token counts as weights.
 
 ## Fitting
 
 - For each outcome, the main and adjusted fits use one shared row mask
   (rows with a non-missing outcome); distance columns are centred on
   those rows.
+- Reported mean distances per dataset are computed on the uncentred
+  values, on the fit rows.
 - A query with fewer than 10 eligible competitors or an empty baseline
   pool is an error, not a dropped row.
-- Check: for HuBERT layer 9 with mean and center pooling, the refitted
-  main model reproduces the published row counts and `is_word` estimates
-  in `word_effect_main_results.md`.
+- Check: for each configuration, the refitted main model reproduces the
+  published row counts and `is_word` estimates in
+  `word_effect_main_results.md`.
 
 ## Code
 
@@ -132,7 +137,8 @@ Kept separate from the main models; `main_models.py`,
   `<workspace>/results/controls/phone_distance/`, with a README as for
   the other controls (`docs/workspace_layout.md`).
 - `lexicon_validation/r/fit_secondary_models.R`: the main and adjusted
-  fits on the shared row mask, with the settings of `fit_main_models.R`.
+  lmer fits on the shared row mask, with the formula, REML and component
+  coding of `fit_main_models.R`; no OLS check or likelihood-ratio test.
 - Tests: numba distances against `pair_features` on known phones; a
   missing feature vector fails; both measures against brute force on a
   small case with speaker exclusion, homophones and a tie at the cutoff.
