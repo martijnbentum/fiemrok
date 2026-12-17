@@ -269,9 +269,15 @@ def format_summary(summary):
             value = fit['mixed']['fixed'][name]
             lines.append(f"  mixed {name:12s} {value['estimate']:+.4f} "
                 f"[{value['ci_low']:+.4f}, {value['ci_high']:+.4f}]")
+        value = fit['mixed']['word_mean']
+        lines.append(f"  mixed {'word_mean':12s} {value['estimate']:+.4f} "
+            f"[{value['ci_low']:+.4f}, {value['ci_high']:+.4f}]")
         value = fit['lm']['fixed']['is_word']
         lines.append(f"  lm    {'is_word':12s} {value['estimate']:+.4f} "
             f"[{value['ci_low']:+.4f}, {value['ci_high']:+.4f}]")
+        value = fit['comparison']
+        lines.append(f"  lrt   delta AIC {value['delta_aic']:+.1f}, "
+            f"chisq({value['df']}) {value['chisq']:.1f}, p {value['p']:.2g}")
         variances = ', '.join(f'{k} {v:.5f}'
             for k, v in fit['mixed']['variance'].items())
         lines.append(f'  variance: {variances}')

@@ -191,6 +191,15 @@ class RFitTests(unittest.TestCase):
                 self.assertLess(value['ci_low'], effect, kind)
                 self.assertGreater(value['ci_high'], effect, kind)
             self.assertTrue(fit['mixed']['converged'])
+            fixed, word = fit['mixed']['fixed'], fit['mixed']['word_mean']
+            self.assertAlmostEqual(word['estimate'], fixed['(Intercept)'][
+                'estimate'] + fixed['is_word']['estimate'])
+            self.assertGreater(word['se'], 0)
+            comparison = fit['comparison']
+            self.assertGreater(comparison['delta_aic'], 0)
+            self.assertEqual(comparison['df'], 1)
+            self.assertAlmostEqual(comparison['delta_aic'],
+                comparison['chisq'] - 2)
         self.assertEqual(summary['precision']['n'], rows - 1)
         self.assertEqual(summary['gain']['n'], rows)
         predicted = summary['gain']['mixed']['predicted']

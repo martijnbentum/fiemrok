@@ -10,6 +10,14 @@
 #          and speaker (two-way: type + speaker - type x speaker)
 # Component dummies (reference a) are centred on their mean over the rows
 # used, so the intercept is the cb mean at the pooled component mix.
+# word_mean is intercept + is_word (the word mean at the pooled mix) with a
+# Wald 95% interval from the full fixed-effect covariance (mixed: vcov of
+# the lmer fit; lm: the clustered vcov).
+# comparison is a likelihood-ratio test of is_word: anova(reduced, mixed)
+# with reduced the same mixed model without is_word on the same rows. lme4
+# refits the REML model with ML first, so both AICs are ML; delta_aic is
+# aic_reduced - aic_full (positive favours is_word). Estimates and
+# intervals stay from the REML fit.
 # See docs/PLAN_word_effect_models.md.
 
 suppressPackageStartupMessages({
@@ -38,6 +46,23 @@ intervals <- function(estimate, se) {
     list(estimate = unname(estimate[i]), se = unname(se[i]),
       ci_low = unname(estimate[i] - 1.96 * se[i]),
       ci_high = unname(estimate[i] + 1.96 * se[i])))
+}
+
+word_mean <- function(fixed, V) {
+  L <- as.numeric(names(fixed) %in% c("(Intercept)", "is_word"))
+  estimate <- sum(L * fixed)
+  se <- sqrt(drop(t(L) %*% V %*% L))
+  list(estimate = estimate, se = se, ci_low = estimate - 1.96 * se,
+    ci_high = estimate + 1.96 * se)
+}
+
+likelihood_ratio <- function(comparison) {
+  # rows: reduced first, full second (anova orders by number of parameters)
+  aic <- unname(comparison[["AIC"]])
+  list(aic_full = aic[2], aic_reduced = aic[1], delta_aic = aic[1] - aic[2],
+    chisq = unname(comparison[["Chisq"]][2]),
+    df = unname(comparison[["Df"]][2]),
+    p = unname(comparison[["Pr(>Chisq)"]][2]))
 }
 
 clustered_vcov <- function(X, residuals, clusters) {
@@ -72,7 +97,11 @@ fit_outcome <- function(outcome) {
   mixed <- lmer(as.formula(paste("y ~", terms,
     "+ (1 | type) + (1 | speaker)")), data = design, REML = TRUE)
   fixed <- fixef(mixed)
+  V <- as.matrix(vcov(mixed))
   variance <- as.data.frame(VarCorr(mixed))
+  reduced <- lmer(update(formula(mixed), . ~ . - is_word), data = design,
+    REML = FALSE)
+  comparison <- anova(reduced, mixed)
 
   ols <- lm(as.formula(paste("y ~", terms)), data = design)
   X <- model.matrix(ols)
@@ -90,11 +119,14 @@ fit_outcome <- function(outcome) {
       , share := N / sum(N), by = dataset][
       , setNames(share, paste(dataset, component, sep = ":"))]),
     mixed = list(
-      fixed = intervals(fixed, sqrt(diag(as.matrix(vcov(mixed))))),
+      fixed = intervals(fixed, sqrt(diag(V))),
+      word_mean = word_mean(fixed, V),
       variance = setNames(as.list(variance$vcov), variance$grp),
       predicted = predicted_means(fixed, dummies),
       converged = is.null(mixed@optinfo$conv$lme4$messages)),
-    lm = list(fixed = intervals(coef(ols), sqrt(diag(vcov_lm))))
+    lm = list(fixed = intervals(coef(ols), sqrt(diag(vcov_lm))),
+      word_mean = word_mean(coef(ols), vcov_lm)),
+    comparison = likelihood_ratio(comparison)
   )
 }
 
