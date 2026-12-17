@@ -20,10 +20,11 @@ precision ~ is_word + component + (1 | type) + (1 | speaker)
 `gain` is the mean cosine to the other tokens of the query's type minus the
 mean cosine to all tokens of other types in the same dataset, both from
 other speakers only. `precision` is cross-speaker precision@10 in the
-dataset's own index; `precision_joint` is the same in one index over both
-datasets (check). Component dummies are centred on the pooled component
+dataset's own index. Component dummies are centred on the pooled component
 mix, so the intercept is the cb mean at that mix. Intervals are Wald 95%
-intervals from lme4. All six fits converged.
+intervals from lme4. All fits converged. Checks and sensitivity analyses
+(joint index, OLS, strange center frames, random slope, binomial model,
+audits) are in [word_effect_control_results.md](word_effect_control_results.md).
 
 ## Word effect
 
@@ -32,8 +33,7 @@ intervals from lme4. All six fits converged.
 | outcome | mean pooling | center pooling |
 |---|---|---|
 | gain (cosine) | +0.020 [0.018, 0.022] | +0.061 [0.056, 0.065] |
-| precision, own index | +0.145 [0.136, 0.153] | +0.166 [0.158, 0.174] |
-| precision, joint index | +0.138 [0.129, 0.146] | +0.156 [0.149, 0.164] |
+| precision | +0.145 [0.136, 0.153] | +0.166 [0.158, 0.174] |
 
 Intercept (cb queries at the pooled component mix, average type and
 speaker) and the word mean at the same mix (`word_mean`: intercept +
@@ -44,20 +44,17 @@ covariance):
 |---|---|---|---|
 | gain | mean | 0.257 [0.255, 0.259] | 0.277 [0.276, 0.279] |
 | gain | center | 0.305 [0.302, 0.308] | 0.366 [0.362, 0.369] |
-| precision, own index | mean | 0.558 [0.551, 0.565] | 0.703 [0.696, 0.710] |
-| precision, own index | center | 0.324 [0.318, 0.330] | 0.490 [0.484, 0.496] |
-| precision, joint index | mean | 0.487 [0.480, 0.494] | 0.625 [0.618, 0.632] |
-| precision, joint index | center | 0.284 [0.278, 0.290] | 0.440 [0.434, 0.446] |
+| precision | mean | 0.558 [0.551, 0.565] | 0.703 [0.696, 0.710] |
+| precision | center | 0.324 [0.318, 0.330] | 0.490 [0.484, 0.496] |
 
 Likelihood-ratio test of `is_word`: the main model against the same model
 without `is_word`, both fitted with ML (`anova`); ΔAIC is the AIC without
-`is_word` minus the AIC with it. All six p < 1e-16.
+`is_word` minus the AIC with it. All p < 1e-16.
 
 | outcome | mean: ΔAIC | mean: χ²(1) | center: ΔAIC | center: χ²(1) |
 |---|---|---|---|---|
 | gain | 347 | 349 | 775 | 777 |
-| precision, own index | 1141 | 1143 | 1505 | 1507 |
-| precision, joint index | 1016 | 1018 | 1502 | 1504 |
+| precision | 1141 | 1143 | 1505 | 1507 |
 
 - Tokens of a cb string are clearly more similar to each other than to
   tokens of other strings: the cb gain is 0.26 (mean) and 0.31 (center)
@@ -67,16 +64,14 @@ without `is_word`, both fitted with ML (`anova`); ΔAIC is the AIC without
   (0.061 on 0.305).
 - In retrieval, a word query has 1.4 (mean) and 1.7 (center) more
   same-type neighbours among its 10 nearest neighbours from other
-  speakers. With both datasets as competitors in one index, the
-  difference is 1.4 and 1.6.
+  speakers.
 
 Raw means per dataset (no adjustment):
 
 | outcome | mean: cb | mean: words | center: cb | center: words |
 |---|---|---|---|---|
 | gain | 0.262 | 0.282 | 0.310 | 0.370 |
-| precision, own index | 0.574 | 0.717 | 0.330 | 0.496 |
-| precision, joint index | 0.501 | 0.638 | 0.290 | 0.446 |
+| precision | 0.574 | 0.717 | 0.330 | 0.496 |
 
 ## Variance components
 
@@ -86,10 +81,8 @@ Share of the total variance (type + speaker + residual):
 |---|---|---|---|---|
 | gain | mean | 54% | 4.5% | 41% |
 | gain | center | 47% | 1.8% | 51% |
-| precision, own index | mean | 42% | 4.3% | 54% |
-| precision, own index | center | 37% | 1.3% | 61% |
-| precision, joint index | mean | 43% | 3.6% | 53% |
-| precision, joint index | center | 36% | 1.3% | 62% |
+| precision | mean | 42% | 4.3% | 54% |
+| precision | center | 37% | 1.3% | 61% |
 
 How well tokens go together is mainly a property of the type; the speaker
 adds little.
@@ -119,21 +112,11 @@ lowest in lessons (h: 0.335 / 0.479) and face-to-face conversation
 (a: 0.431 / 0.576), highest in read speech (o: 0.646 / 0.791) and
 broadcast news (k: 0.636 / 0.781). Center pooling has the same order.
 
-## Checks
-
-- **OLS with standard errors clustered on type and speaker** gives the
-  same `is_word` within 0.001 and intervals of the same width for all six
-  fits, so a random slope for `is_word` per speaker is not indicated.
-- **Joint index:** the word effect in precision remains when both datasets
-  compete in one index (+0.138 mean, +0.156 center).
-- **Center pooling** gives a larger word effect than mean pooling for both
-  outcomes.
-
 ## Rows
 
 - gain: 288,021 queries; 31 cb queries of one type whose tokens all come
   from one speaker have no gain.
-- precision, own index: 287,990 (mean) and 287,754 (center) queries with
+- precision: 287,990 (mean) and 287,754 (center) queries with
   at least one scored neighbour.
 - 9,291 types (gain) and 9,292 types (precision); 2,245 speakers, 2,118 of
   them in both datasets.
