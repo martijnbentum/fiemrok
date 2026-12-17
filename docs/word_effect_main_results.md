@@ -6,8 +6,9 @@ Results of the main models defined in
 
 **Data.** CGN AWD store release 2026-12-08; 4,646 word types and 4,646
 cross-boundary (cb) types, 31 tokens each (144,026 queries per dataset);
-HuBERT layer 9. Workspace outputs: `main_models/queries_hubert_layer09_{pooling}.csv`
-(one row per query) and `main_models/main_models_hubert_layer09_{pooling}.json`.
+HuBERT layer 9. Workspace outputs:
+`results/main/queries_hubert_layer09_{pooling}.csv` (one row per query)
+and `results/main/main_models_hubert_layer09_{pooling}.json`.
 
 **Models.** One row per query token:
 
@@ -35,13 +36,28 @@ intervals from lme4. All six fits converged.
 | precision, joint index | +0.138 [0.129, 0.146] | +0.156 [0.149, 0.164] |
 
 Intercept (cb queries at the pooled component mix, average type and
-speaker) and the word mean at the same mix (intercept + `is_word`):
+speaker) and the word mean at the same mix (`word_mean`: intercept +
+`is_word`, with a Wald 95% interval from the full fixed-effect
+covariance):
 
-| outcome | mean: cb | mean: words | center: cb | center: words |
+| outcome | pooling | cb | words |
+|---|---|---|---|
+| gain | mean | 0.257 [0.255, 0.259] | 0.277 [0.276, 0.279] |
+| gain | center | 0.305 [0.302, 0.308] | 0.366 [0.362, 0.369] |
+| precision, own index | mean | 0.558 [0.551, 0.565] | 0.703 [0.696, 0.710] |
+| precision, own index | center | 0.324 [0.318, 0.330] | 0.490 [0.484, 0.496] |
+| precision, joint index | mean | 0.487 [0.480, 0.494] | 0.625 [0.618, 0.632] |
+| precision, joint index | center | 0.284 [0.278, 0.290] | 0.440 [0.434, 0.446] |
+
+Likelihood-ratio test of `is_word`: the main model against the same model
+without `is_word`, both fitted with ML (`anova`); ΔAIC is the AIC without
+`is_word` minus the AIC with it. All six p < 1e-16.
+
+| outcome | mean: ΔAIC | mean: χ²(1) | center: ΔAIC | center: χ²(1) |
 |---|---|---|---|---|
-| gain | 0.257 | 0.277 | 0.305 | 0.366 |
-| precision, own index | 0.558 | 0.703 | 0.324 | 0.490 |
-| precision, joint index | 0.487 | 0.625 | 0.284 | 0.440 |
+| gain | 347 | 349 | 775 | 777 |
+| precision, own index | 1141 | 1143 | 1505 | 1507 |
+| precision, joint index | 1016 | 1018 | 1502 | 1504 |
 
 - Tokens of a cb string are clearly more similar to each other than to
   tokens of other strings: the cb gain is 0.26 (mean) and 0.31 (center)
@@ -121,3 +137,34 @@ broadcast news (k: 0.636 / 0.781). Center pooling has the same order.
   at least one scored neighbour.
 - 9,291 types (gain) and 9,292 types (precision); 2,245 speakers, 2,118 of
   them in both datasets.
+
+## Article figure
+
+![Word and cross-boundary similarity](../notes/assets/article_word_cb_similarity_hubert_layer09.png)
+
+Article-ready figure: `notes/assets/article_word_cb_similarity_hubert_layer09.{pdf,png}`
+(PDF with embedded fonts, PNG at 300 dpi). Recreate it with
+
+```
+python scripts/make_article_figure.py [WORKSPACE]
+```
+
+which calls `main_model_plots.plot_article_similarity` on
+`results/main/main_models_hubert_layer09_{mean,center}.json` in the
+validation workspace (default `lv_locations.workspace`). The query tables
+are not needed. The other functions in `lexicon_validation/main_model_plots.py`
+are exploratory views.
+
+Content: adjusted means (mixed model, pooled component mix) of words and
+cb strings for gain (A) and P@10 as a proportion (B), per pooling. Error
+bars: 95% Wald CIs of each mean (cb: intercept; words: `word_mean`).
+
+Caption draft: *Word and cross-boundary similarity (HuBERT layer 9; CGN
+AWD, 4,646 word and 4,646 cross-boundary types, 31 tokens each). (A)
+Cosine similarity gain: mean cosine to tokens of the same type minus mean
+cosine to tokens of other types, both from other speakers. (B) P@10:
+proportion of a token's 10 nearest neighbours from other speakers that
+belong to its type. Mean: average of the item's frame vectors; center:
+the item's center frame. Bars: model-adjusted means from
+outcome ~ is_word + component + (1 | type) + (1 | speaker); error bars:
+95% CI.*

@@ -17,36 +17,36 @@
   to the share of distinctive features in which the two phones differ;
   insertion and deletion cost 1 (`pair_features.feature_edit_distance`).
   A substitution of similar phones (/t/ for /d/) costs less than 1, so
-  feature distance is never larger than phone distance.
+  feature distance is never larger than phone distance. Every phone has
+  a feature vector; there is no fallback cost.
 
 Phone strings come from the token features (`phones`).
 
-### 1. Competitor density (precision)
+### 1. Competitor distance (precision)
 
-Per type: the number of other types in the same index whose modal phone
-string lies within distance 1 of the type's modal phone string
-(phonological neighbourhood density), once with phone distance and once
-with feature distance. Crowded types face more close competitors in
-retrieval.
+Per query: the mean distance between its phone string and the 10 nearest
+tokens of other types in its own dataset, once with phone distance and
+once with feature distance. A low value means a crowded query: close
+competitors that can take top-10 retrieval slots.
 
 ```
-precision       ~ is_word + component + competitor_density + (1 | type) + (1 | speaker)
-precision_joint ~ is_word + component + competitor_density_joint + (1 | type) + (1 | speaker)
+precision ~ is_word + component + competitor_distance + (1 | type) + (1 | speaker)
 ```
 
-- `competitor_density`: neighbours among the types of the own dataset.
-- `competitor_density_joint`: neighbours among the types of both datasets
-  (the joint index).
-- Density enters as log(1 + count), centred.
-- With feature distance, distance 1 admits every phone-distance neighbour
-  plus types that differ in two or more similar phones, so the feature
-  count is at least the phone count.
+- `competitor_distance` is centred.
+- k = 10 matches precision@10. A close cb type has 31 tokens with one
+  phone string, so the 10 nearest tokens often come from one or two
+  competitor types.
+- Word homophones lie at distance 0 and count as competitors, which they
+  are in retrieval; distinct cb types always differ by at least one phone.
 
 This tests whether part of the precision word effect is a difference in
-crowding rather than in coherence. Reported: the `is_word` estimate with
-each density measure, the density slope, and the mean density for word and
-cb types. Gain is not affected, because its baseline averages over all
-other types.
+crowding rather than in coherence. Reported: the change in `is_word` from
+the main model with each distance measure, the `competitor_distance`
+slope, the mean competitor distance for word and cb queries, and the
+correlation of `competitor_distance` with phone count (long strings lie
+further from all others, so the slope may partly reflect length). Gain is
+not part of this analysis.
 
 ### 2. Within-type variability (pronunciation variants)
 
@@ -88,10 +88,10 @@ strings are within their dataset.
 - Levenshtein in numba over integer phone codes (numba is in the env;
   rapidfuzz is not). Feature distance uses a precomputed phone × phone
   substitution-cost matrix from the feature vectors.
-- Competitor density: all pairs of modal strings, 4,646 × 4,645 / 2 per
-  dataset (about 10.8 million), about 43 million for the joint index.
-  Pairs whose lengths differ by more than 1 are skipped, because their
-  distance exceeds 1 under both measures.
+- Competitor distance: computed per distinct (phone string, type) against
+  the distinct strings of other types in the dataset, weighted by token
+  counts, and mapped back to queries. Per type, not per string, because a
+  string can belong to several word types (homophones).
 - Within-type variability: 31 tokens per type, about 465 pairs per type,
   about 2.2 million pairs per dataset.
 - Baseline distance: all pairs of distinct phone strings within a dataset,
@@ -99,8 +99,7 @@ strings are within their dataset.
 
 ## Open
 
-- Competitor density: threshold distance 1 for all lengths, or a
-  normalised cutoff for long items.
-- Phones without a feature vector: substitution cost 1 (as in
-  `pair_features`).
+- Competitor distance: refit with k = 30 as a robustness check; add
+  phone count as a term if its correlation with `competitor_distance` is
+  high.
 - Baseline distance: all other-type tokens or a sample.

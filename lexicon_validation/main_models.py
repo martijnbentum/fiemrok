@@ -39,7 +39,7 @@ def run_main_models(model='hubert', layer=9, pooling='mean',
     layer:     3, 6, 9 or 12
     pooling:   center or mean
     workspace: validation workspace with neighbour results, token features
-               and the joint neighbours; output goes to main_models/
+               and the joint neighbours; output goes to results/main/
     Returns the summary dict.
     '''
     table = query_table(model, layer, pooling, workspace)

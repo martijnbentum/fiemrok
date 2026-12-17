@@ -36,6 +36,10 @@ fiemrok/
                                      cross-boundary sequence counts
     feature_logs/                    feature and frequency build logs
     results/                         comparison summaries and plots
+      main/                          main word-effect model tables and
+                                     summaries
+      controls/                      one-off control analyses, one
+                                     folder each with a README
   sonority/
     stores/
     results/

@@ -88,14 +88,14 @@ def query_table_path(model, layer, pooling, workspace=workspace):
     '''Return the per-query table of the main word-effect models.'''
     _index_condition(model, 'word', layer, pooling)
     name = f'queries_{model}_layer{layer:02d}_{pooling}.csv'
-    return Path(workspace) / 'main_models' / name
+    return Path(workspace) / 'results' / 'main' / name
 
 
 def main_models_path(model, layer, pooling, workspace=workspace):
     '''Return the summary of the main word-effect models.'''
     _index_condition(model, 'word', layer, pooling)
     name = f'main_models_{model}_layer{layer:02d}_{pooling}.json'
-    return Path(workspace) / 'main_models' / name
+    return Path(workspace) / 'results' / 'main' / name
 
 
 def store_path(model, condition, n_types, workspace=workspace):
