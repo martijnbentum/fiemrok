@@ -129,7 +129,8 @@ Kept separate from the main models; `main_models.py`,
 - `lexicon_validation/secondary_models.py`: query rows from
   `main_models.load_queries`, `precision` and `gain`; adds the distance
   columns in result order; own CSV writer; output to
-  `<workspace>/secondary_models/`.
+  `<workspace>/results/controls/phone_distance/`, with a README as for
+  the other controls (`docs/workspace_layout.md`).
 - `lexicon_validation/r/fit_secondary_models.R`: the main and adjusted
   fits on the shared row mask, with the settings of `fit_main_models.R`.
 - Tests: numba distances against `pair_features` on known phones; a
