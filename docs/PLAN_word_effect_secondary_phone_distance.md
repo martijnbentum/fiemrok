@@ -41,8 +41,11 @@ precision ~ is_word + component + competitor_distance + (1 | type) + (1 | speake
 - Word homophones lie at distance 0 and count as competitors, which they
   are in retrieval; distinct cb types always differ by at least one phone.
 
-Prediction: a positive `competitor_distance` slope (fewer close
-competitors, higher precision). In the adjusted fit, `is_word` is the
+If crowding confounds the word effect, the `competitor_distance` slope is
+positive (fewer close competitors, higher precision) and words have a
+higher competitor distance than cb items. Part of `is_word` then comes
+from the distance, and `is_word` shrinks once the distance is in the
+model. In the adjusted fit, `is_word` is the
 word/cb contrast at equal competitor distance and component. Reported:
 the change in `is_word` from the main model with each distance measure,
 the `competitor_distance` slope, the mean competitor distance for word and
@@ -64,9 +67,12 @@ same set as the gain baseline.
 
 Gain is the mean similarity to the other tokens of the same type from
 other speakers minus the mean similarity to the tokens of other types from
-other speakers (the baseline). Prediction: a positive `baseline_distance`
-slope, consistent with a query that is phonologically close to many other
-types having a higher baseline and so a lower gain. The fit shows an
+other speakers (the baseline). If distinctiveness confounds the word
+effect, the `baseline_distance` slope is positive (a query phonologically
+close to many other types has a higher baseline and so a lower gain) and
+words have a higher baseline distance than cb items. Part of `is_word`
+then comes from the distance, and `is_word` shrinks once the distance is
+in the model. The fit shows an
 association with gain, not which of its two parts carries it: a positive
 slope can also come from a higher similarity to the other tokens of the
 same type.

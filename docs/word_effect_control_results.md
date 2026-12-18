@@ -15,6 +15,7 @@ sensitivity analyses: `results/controls/<name>/`, each with a README
 | strange center frames | without tokens with a strange center frame | at most 1.3% (center), 0.2% (mean) |
 | random slope | `(1 + is_word \| speaker)` | -0.0003 to -0.003 |
 | binomial | `glmer` for precision | +0.17 to +0.20 on the probability scale |
+| phone distance | plus competitor (precision) or baseline (gain) distance | +0.003 to +0.008 (precision), -0.001 to -0.002 (gain) |
 
 ## Joint index
 
@@ -122,6 +123,57 @@ tokens removed, 279,846 of 288,052 rows kept.
   Wald intervals are too narrow by about 1.65.
 - The mean-pooling precision fit did not converge (max|grad| 0.0039); its
   values are provisional.
+
+## Phone distance
+
+`results/controls/phone_distance/`; plan in
+[PLAN_word_effect_secondary_phone_distance.md](PLAN_word_effect_secondary_phone_distance.md).
+The main model plus one distance computed from the query's phone string,
+once with phone Levenshtein and once with feature distance:
+
+- precision: `competitor` distance, the mean edit distance to the 10
+  nearest tokens of other types from other speakers (crowding).
+- gain: `baseline` distance, the mean normalised distance (edit cost /
+  longer length) to all tokens of other types from other speakers.
+
+| fit | pooling | main | adjusted | change | slope |
+|---|---|---|---|---|---|
+| precision, competitor phone | mean | +0.1446 | +0.1524 [0.1455, 0.1593] | +0.0078 | +0.109 [0.105, 0.113] |
+| precision, competitor feature | mean | +0.1446 | +0.1522 [0.1446, 0.1598] | +0.0076 | +0.171 [0.162, 0.180] |
+| precision, competitor phone | center | +0.1660 | +0.1699 [0.1622, 0.1777] | +0.0039 | +0.055 [0.050, 0.059] |
+| precision, competitor feature | center | +0.1660 | +0.1692 [0.1612, 0.1771] | +0.0031 | +0.070 [0.060, 0.080] |
+| gain, baseline phone | mean | +0.0203 | +0.0189 [0.0168, 0.0210] | -0.0014 | -0.172 [-0.203, -0.141] |
+| gain, baseline feature | mean | +0.0203 | +0.0191 [0.0170, 0.0212] | -0.0012 | -0.174 [-0.193, -0.155] |
+| gain, baseline phone | center | +0.0605 | +0.0591 [0.0549, 0.0633] | -0.0014 | -0.174 [-0.237, -0.110] |
+| gain, baseline feature | center | +0.0605 | +0.0587 [0.0546, 0.0628] | -0.0018 | -0.266 [-0.304, -0.229] |
+
+| distance | words | cb | SD | correlation with phone count |
+|---|---|---|---|---|
+| competitor, phone | 1.544 | 1.617 | 0.910 | +0.49 |
+| competitor, feature | 0.424 | 0.469 | 0.404 | +0.71 |
+| baseline, phone | 0.888 | 0.896 | 0.031 | -0.48 |
+| baseline, feature | 0.468 | 0.475 | 0.055 | -0.10 |
+
+- Crowding as a confound: if words had fewer close competitors than cb
+  items, part of their higher precision could come from that. Words have
+  slightly more (competitor distance 1.544 vs 1.617), and `is_word` grows
+  after adjustment (+5% mean, +2% center). Crowding does not explain the
+  precision effect. Precision rises with competitor distance.
+- Distinctiveness as a confound: if word strings were further from the
+  other types than cb strings, their similarity to other types could be
+  lower and their gain higher without any word knowledge. Word strings
+  are slightly closer (baseline distance 0.888 vs 0.896), and `is_word`
+  shrinks by 6-7% (mean) and 2-3% (center) and remains clearly positive.
+  Distinctiveness does not explain the gain effect. Gain falls with
+  baseline distance (one SD is 0.005-0.015 in gain), the opposite of the
+  direction the confound assumes. The fit does not show which part of
+  gain carries the slope.
+- Competitor distance grows with length (feature measure +0.71), so its
+  slopes partly reflect length.
+- The main fits reproduce the main models (row counts and
+  `is_word`). The adjusted mean-pooling precision fit with phone distance
+  reports an lme4 gradient warning (max|grad| 0.00215, tolerance 0.002);
+  the other fits converged and none is singular.
 
 ## Audits
 
